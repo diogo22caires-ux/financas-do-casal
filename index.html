@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Finanças do casal</title>
+<title>Juntô</title>
 <meta name="theme-color" content="#0e0529">
 <meta name="description" content="Controle financeiro mensal do casal.">
 <link rel="manifest" href="manifest.webmanifest">
@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Finanças">
+<meta name="apple-mobile-web-app-title" content="Juntô">
 <script>window.FB=new Promise(r=>{window.FBres=r});</script>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js';
@@ -80,7 +80,7 @@ L('lg-name').addEventListener('submit',async ev=>{
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Nunito:wght@800;900&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f3f1fa,#050112);--panel:light-dark(#fff,#120838);--ink:light-dark(#0e0529,#fff);--mute:light-dark(#5f587a,#a9a2c9);--line:light-dark(#e2ddf3,#2a1a63);--acc:light-dark(#6a4be0,#7b5eea);--acc2:light-dark(#8f78ea,#a290eb);--hl:light-dark(#6a4be0,#a290eb);--yel:#ffd640;--neg:light-dark(#d93a5b,#ff6b8a);--grow:light-dark(#1f8a5a,#4fd69c);--soft:light-dark(#f1eefb,#1b0f4a);--top:linear-gradient(#0e0529,#1e0b56);--grad:linear-gradient(147deg,#7b5eea 0%,#a290eb 74%);
 --g:light-dark(#1f8a5a,#4fd69c);--y:light-dark(#b68a00,#ffd640);--o:light-dark(#d9651a,#ff9f4a);--r:light-dark(#d93a5b,#ff6b8a)}
@@ -196,7 +196,17 @@ ul.plain{list-style:none;margin:0;padding:0}
 .gchev{width:36px;min-height:36px;padding:0;border:0;background:rgb(0 0 0/.12);color:inherit;border-radius:50%}
 .gchev:hover{border:0}
 .gchev .chev{transform:translateY(-2px) rotate(45deg)}
-.grp.open .gchev .chev{transform:translateY(2px) rotate(225deg)}
+.grp.open .gchev .chev,.nms.open .gchev .chev{transform:translateY(2px) rotate(225deg)}
+.nms h3.nmh{align-items:center;cursor:pointer;user-select:none;padding:8px 8px 8px 14px}
+.nms h3.nmh .gn{flex:1}.nms h3.nmh small{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;opacity:.8}
+.nms.open .gbody{grid-template-rows:1fr}
+.nms .nmplus{margin:8px 12px 12px}
+.catedit{width:auto;border-radius:999px;background:var(--panel);font-size:15px;font-weight:600}
+.cedl{display:grid;gap:8px}
+.ced{display:grid;grid-template-columns:12px minmax(0,1fr) 40px 40px;gap:8px;align-items:center}
+.ced .dot{width:12px;height:12px;border-radius:50%}
+.ced .cmv{width:40px;min-height:40px;padding:0;font-size:18px}
+.ced .cmv:disabled{opacity:.3}
 .gbody{display:grid;grid-template-rows:0fr;transition:grid-template-rows .55s cubic-bezier(.22,1,.36,1)}
 .grp.open .gbody{grid-template-rows:1fr}
 .gbody>.gin{overflow:hidden;min-height:0}
@@ -442,6 +452,19 @@ span.dg,.figs span.dg,.tot3 span.dg,.mc-g span.dg{display:inline-block;width:.64
 .rp-ft{margin-top:24px;padding-top:12px;border-top:1px solid var(--ln);color:var(--mu);font-size:10.5px;display:flex;justify-content:space-between}
 @media(max-width:640px){.rp{padding:20px 16px;border-radius:14px}.rp-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.rp-2,.rp-2b{grid-template-columns:minmax(0,1fr)}.rp-2 svg{max-width:200px;margin:0 auto}.rp-hd{flex-direction:column;align-items:flex-start}.rp-hd p{text-align:left}}
 #printArea{display:none}
+/* marca Juntô */
+header.band{position:relative;overflow:hidden}
+header.band::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(60% 120% at 0% 0%,rgba(150,60,255,.35),transparent 60%),radial-gradient(45% 110% at 100% 10%,rgba(20,220,140,.16),transparent 65%)}
+header .wrap{position:relative}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.blogo{width:62px;height:62px;border-radius:17px;flex:none;box-shadow:0 6px 18px rgba(90,40,220,.45)}
+header h1.bname{font-family:Nunito,Poppins,sans-serif;font-weight:900;font-size:30px;letter-spacing:-.01em;text-transform:none;line-height:1;color:#f3efff}
+.btag{font-family:Nunito,Poppins,sans-serif;font-weight:800;font-size:13px!important;color:#e4dcff!important;margin-top:3px;position:relative;display:inline-block;padding-bottom:5px}
+.btag::after{content:"";position:absolute;left:12%;right:12%;bottom:0;height:3px;border-radius:3px;background:linear-gradient(90deg,#ffc400,#ffdd33);transform:rotate(-1deg)}
+header #sync{font-size:11.5px;margin-top:3px}
+.lg-logo{text-align:center;margin-bottom:6px}.lg-logo img{width:96px;height:96px;border-radius:26px;box-shadow:0 10px 30px rgba(90,40,220,.5)}
+.lg-logo .lg-brand{font-family:Nunito,Poppins,sans-serif;font-weight:900;font-size:36px;letter-spacing:0;text-transform:none;margin-top:8px}
+.lg-tag{font-family:Nunito,Poppins,sans-serif;font-weight:800;font-size:14px;color:#e4dcff;text-align:center}
 .dl{display:block;font-size:11.5px;font-weight:600;color:var(--mute);margin-top:2px}.dl.ok{color:var(--grow)}.dl.bad{color:var(--neg)}
 .mc-g span.dl,.mc-g small.dl{font-size:11.5px}
 .cmp h2{margin-bottom:12px}.cmpsel{margin-bottom:12px}
@@ -520,8 +543,7 @@ nav.tabs{position:sticky;top:0;z-index:5}
 <header class="band">
   <div class="wrap">
     <div class="ttl">
-      <div><h1>Finanças <b>do casal</b></h1>
-      <p id="sync">Carregando os dados…</p></div>
+      <div class="brand"><img class="blogo" src="logo-160.png" alt="" width="62" height="62"><div><h1 class="bname">Juntô</h1><p class="btag">Finanças inteligentes a dois.</p><p id="sync">Carregando os dados…</p></div></div>
       <button class="sq" id="theme" aria-label="Trocar tema claro ou escuro" title="Tema claro ou escuro">☾</button>
     </div>
     <div class="mnav">
@@ -555,7 +577,7 @@ nav.tabs{position:sticky;top:0;z-index:5}
     <div class="wrap">
       <div class="tools">
         <input id="q" type="search" placeholder="Buscar saída…" aria-label="Buscar saída">
-        <div class="fbar"><button type="button" class="ddb" id="fbtn" aria-haspopup="listbox" aria-expanded="false"><span id="flbl">Filtrar</span><i class="chev"></i></button><button type="button" class="sm ghost" id="fclr" hidden aria-label="Tirar filtro">✕</button></div>
+        <div class="fbar"><button type="button" class="ddb" id="fbtn" aria-haspopup="listbox" aria-expanded="false"><span id="flbl">Filtrar</span><i class="chev"></i></button><button type="button" class="sm ghost" id="fclr" hidden aria-label="Tirar filtro">✕</button></div><button type="button" class="ddb catedit" id="catEdit" aria-label="Editar nome e ordem das categorias">✎ Categorias</button>
       </div>
       <div id="v-lanc"></div>
     </div>
@@ -587,7 +609,7 @@ nav.tabs{position:sticky;top:0;z-index:5}
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="login" hidden>
   <div class="lg-card">
-    <p class="lg-brand">Finanças <b>do casal</b></p>
+    <div class="lg-logo"><img src="icon-192.png" alt="" width="96" height="96"><p class="lg-brand">Juntô</p><p class="lg-tag">Finanças inteligentes a dois.</p></div>
     <form id="lg-form">
       <h2>Entrar</h2>
       <label>E-mail<input id="lg-em" type="email" autocomplete="username" required inputmode="email"></label>
@@ -657,7 +679,7 @@ const guessType=n=>/cr[eé]dito/i.test(n)?'credito':/d[eé]bito/i.test(n)?'debit
 const mType=n=>(methods().find(m=>m.name===n)||{type:guessType(n||'')}).type;
 const limits=()=>cfg().limits||[];
 const catColor=c=>COLORS[Math.max(0,cats().indexOf(c))%COLORS.length];
-const sheetColor=c=>SHEET[c]||catColor(c);
+const sheetColor=c=>(cfg().colors||{})[c]||SHEET[c]||catColor(c);
 const monthKeys=()=>Object.keys(S.months).sort();
 const expsOf=k=>Object.entries(S.exps).filter(([,e])=>e.month===k).map(([id,e])=>({...e,id}));
 const usedOf=e=>(e.uses||[]).reduce((s,u)=>s+(+u.v||0),0);
@@ -1099,6 +1121,7 @@ function carry(e){
   if(m){const a=+m[1],t=+m[2];return a<t?{ok:true,parc:(a+1)+'/'+t,note:`parcela ${a+1} de ${t}`}:{ok:false,parc:p,note:'última parcela já paga'}}
   return{ok:false,parc:'Única',note:'gasto único'};
 }
+function nmOpen(s,force){if(!s)return;const o=force==null?!s.classList.contains('open'):force;s.classList.toggle('open',o);s.querySelector('.nmh').setAttribute('aria-expanded',o);s.querySelector('.gchev').setAttribute('aria-label',(o?'Recolher ':'Abrir ')+s.dataset.cat)}
 function newMonthDlg(){
   const ks=monthKeys();const from=ks.at(-1);
   if(!from){incomeDlg(todayKey(),true);return}
@@ -1111,15 +1134,17 @@ function newMonthDlg(){
   ].sort(sortExp);
   const row=e=>{const c=e.fund?{ok:true,note:'verba da caixinha'}:carry(e);
     return`<div class="nmr"><label class="nmc"><input type="checkbox" name="c" value="${esc(e.key)}" ${c.ok?'checked':''}><span>${esc(e.desc||'Sem descrição')}<small>${esc(c.note)} · ${esc(ownerOf(e))}</small></span></label><input class="nmv" name="v_${esc(e.key)}" inputmode="decimal" value="${fmtNum(e.value)}" aria-label="Valor de ${esc(e.desc)} no novo mês"></div>`};
-  const secs=cats().map(c=>{const list=items.filter(e=>e.cat===c);const col=sheetColor(c);
-    return`<section class="nms" data-cat="${esc(c)}"><h3 style="background:${col};color:${inkOn(col)}">${esc(c)}<span>${list.length?list.length+' '+(list.length>1?'itens':'item'):''}</span></h3><div class="nml">${list.map(row).join('')}</div><div class="nmadd"></div><button type="button" class="sm ghost nmplus" data-cat="${esc(c)}">+ Adicionar saída nova</button></section>`}).join('');
+  const cl=cats().includes(WORK)?cats():[...cats(),WORK];
+  const secs=cl.map(c=>{const list=items.filter(e=>e.cat===c);const col=sheetColor(c);
+    return`<section class="nms" data-cat="${esc(c)}"><h3 class="nmh" style="background:${col};color:${inkOn(col)}" aria-expanded="false"><span class="gn">${esc(c)} <small>${list.length?list.length+' '+(list.length>1?'itens':'item'):'nenhum item'}</small></span><button type="button" class="gchev" aria-label="Abrir ${esc(c)}"><i class="chev"></i></button></h3><div class="gbody"><div class="gin"><div class="nml">${list.map(row).join('')}</div><div class="nmadd"></div><button type="button" class="sm ghost nmplus" data-cat="${esc(c)}">+ Adicionar saída nova em ${esc(c)}</button></div></div></section>`}).join('');
   openDlg('Começar '+mLabel(to),`
     ${incomeFields({},false)}
     <p class="nmsec" style="margin-top:6px">Saídas que continuam</p>
-    <p class="mute" style="font-size:14px">Marquei o que se repete de ${esc(mLabel(from))}. Desmarque o que não vale e mude o valor se mudou. As caixinhas (${boxesPrev.length}) passam sozinhas para o novo mês, começando zeradas.</p>
+    <p class="mute" style="font-size:14px">Marquei o que se repete de ${esc(mLabel(from))}. Toque numa categoria para abrir e ver os itens (fecha pela setinha). Desmarque o que não vale e mude o valor se mudou. As caixinhas (${boxesPrev.length}) passam sozinhas para o novo mês, começando zeradas.</p>
     <div class="nmlist">${secs}</div>`,
   async fd=>{
-    {const rows=$$('#dform .nmn').filter(r=>!blank(r.querySelector('[name=n_desc]').value));let bad=0;for(const r of rows)bad+=missing([[r.querySelector('[name=n_val]'),'valor da saída nova'],[r.querySelector('[name=n_met]'),'forma de pagamento da saída nova'],[r.querySelector('[name=n_own]'),'de quem é a saída nova']]);if(bad)return false}
+    {const rows=$$('#dform .nmn').filter(r=>!blank(r.querySelector('[name=n_desc]').value));let bad=0;for(const r of rows){const b=missing([[r.querySelector('[name=n_val]'),'valor da saída nova'],[r.querySelector('[name=n_met]'),'forma de pagamento da saída nova'],[r.querySelector('[name=n_own]'),'de quem é a saída nova']]);if(b)nmOpen(r.closest('.nms'),true);bad+=b}if(bad)return false}
+    ensureWork();
     const pick=new Set(fd.getAll('c'));S.cur=to;logMute++;
     let i=0,n=0;
     try{
@@ -1144,6 +1169,8 @@ function newMonthDlg(){
   },{save:'Criar mês'});
   wireIncome();
   $('#dform').onclick=ev=>{
+    const chev=ev.target.closest('.nms .gchev');if(chev){nmOpen(chev.closest('.nms'));return}
+    const hd=ev.target.closest('.nms .nmh');if(hd){const s=hd.closest('.nms');if(!s.classList.contains('open'))nmOpen(s,true);return}
     const plus=ev.target.closest('.nmplus');
     if(plus){const c=plus.dataset.cat;const w=document.createElement('div');w.className='nmn';
       w.innerHTML=`<input class="nmd" name="n_desc" placeholder="Descrição" autocomplete="off" aria-label="Descrição"><input name="n_val" inputmode="decimal" placeholder="R$ 0,00" aria-label="Valor"><button type="button" class="x" aria-label="Remover">✕</button><div class="nmm g2"><select name="n_met" aria-label="Forma de pagamento">${mOpts("",true)}</select><select name="n_own" aria-label="De quem é">${opts(owners(),"",true)}</select></div><input type="hidden" name="n_cat" value="${esc(c)}">`;
@@ -1283,6 +1310,50 @@ function catDlg(){
     putCfg({cats:[...(cfg().cats||DEF_CATS),n]});
   });
 }
+/* editar nome e ordem das categorias (menu Saídas) */
+function catsDlg(){
+  let list=cats().map(c=>({orig:c,name:c}));
+  const rowsHTML=()=>list.map((x,i)=>`<div class="ced" data-i="${i}"><i class="dot" style="background:${sheetColor(x.orig)}"></i><input name="cn_${i}" value="${esc(x.name)}" aria-label="Nome da categoria ${i+1}" autocomplete="off"><button type="button" class="sm ghost cmv" data-d="-1" ${i===0?'disabled':''} aria-label="Subir ${esc(x.name)}">↑</button><button type="button" class="sm ghost cmv" data-d="1" ${i===list.length-1?'disabled':''} aria-label="Descer ${esc(x.name)}">↓</button></div>`).join('');
+  openDlg('Editar categorias',`<p class="mute" style="font-size:14px">Troque o nome direto no campo e use as setas para mudar a ordem. A ordem daqui é a mesma do menu Saídas, do Resumo e do relatório. Trocar o nome muda também todas as saídas e limites dessa categoria, em todos os meses.</p><div id="cedl" class="cedl">${rowsHTML()}</div>`,
+  ()=>{
+    const sync=()=>list.forEach((x,i)=>{const inp=$('#dform [name=cn_'+i+']');if(inp)x.name=inp.value.trim()});sync();
+    const empty=list.filter(x=>!x.name);if(empty.length){toast('Nenhuma categoria pode ficar sem nome.');return false}
+    const seen=new Set();for(const x of list){const k=fold(x.name);if(seen.has(k)){toast('Há duas categorias com o nome "'+x.name+'".');return false}seen.add(k)}
+    const ren=list.filter(x=>x.name!==x.orig);const before=cats();const order=list.map(x=>x.name);
+    const moved=JSON.stringify(before.map(c=>(ren.find(r=>r.orig===c)||{name:c}).name))!==JSON.stringify(order);
+    if(!ren.length&&!moved)return;
+    logMute++;
+    try{
+      const colors={...(cfg().colors||{})};
+      for(const r of ren){colors[r.name]=sheetColor(r.orig);delete colors[r.orig]}
+      const limits=(cfg().limits||[]).map(l=>{const r=l.kind==='cat'&&ren.find(x=>x.orig===l.key);return r?{...l,key:r.name,name:l.name===r.orig?r.name:l.name}:l});
+      putCfg({cats:order,colors,limits});
+      for(const[id,e]of Object.entries(S.exps)){const r=ren.find(x=>x.orig===e.cat);if(r)put('expenses/'+id,{...e,cat:r.name})}
+      for(const r of ren){if(S.open.has(r.orig)){S.open.delete(r.orig);S.open.add(r.name)}}
+    }finally{logMute--}
+    for(const r of ren)addLog(`Renomeou a categoria "${r.orig}" para "${r.name}" (as saídas e limites dela foram junto).`,null,'Saídas › Editar categorias');
+    if(moved)addLog('Mudou a ordem das categorias para: '+order.join(', ')+'.',null,'Saídas › Editar categorias');
+    toast('Categorias atualizadas.');
+  });
+  $('#dform').onclick=ev=>{
+    const b=ev.target.closest('.cmv');if(!b)return;
+    list.forEach((x,i)=>{const inp=$('#dform [name=cn_'+i+']');if(inp)x.name=inp.value});
+    const i=+b.closest('.ced').dataset.i,j=i+(+b.dataset.d);if(j<0||j>=list.length)return;
+    [list[i],list[j]]=[list[j],list[i]];
+    $('#cedl').innerHTML=rowsHTML();
+    const nb=$(`#cedl .ced[data-i="${j}"] .cmv[data-d="${b.dataset.d}"]`)||$(`#cedl .ced[data-i="${j}"] .cmv:not([disabled])`);if(nb)nb.focus();
+  };
+}
+/* "Trabalho - Diogo" é padrão: se foi apagada, volta quando um mês novo começa */
+function ensureWork(){if(!cats().includes(WORK)){logMute++;try{putCfg({cats:[...(cfg().cats||DEF_CATS),WORK]})}finally{logMute--}}}
+/* limpa o histórico de alterações uma única vez (pedido do Diogo) */
+function clearLogOnce(){
+  if(!db||!S.logReady||S.loaded.size<4||!S.config||cfg().lc1)return;
+  logMute++;try{putCfg({lc1:true})}finally{logMute--}
+  for(const id of Object.keys(S.log))remove('log/'+id);
+  S.log={};if(S.view==='log')vLog();
+}
+
 function delCat(c){
   if(Object.values(S.exps).some(e=>e.cat===c)){toast('Essa categoria tem lançamentos e não pode ser removida.');return}
   const old=cfg().cats||DEF_CATS;putCfg({cats:old.filter(x=>x!==c)});toast('Categoria removida.',()=>putCfg({cats:old}));
@@ -1640,7 +1711,7 @@ function reportHTML(k){
   const diff=(a,b)=>{if(b==null)return'';const d=a-b;if(Math.abs(d)<.005)return'<span class="mu">igual</span>';return`<span class="${d>0?'up':'dn'}">${d>0?'+':'−'}${brl(Math.abs(d))}</span>`};
   const now=new Date();
   return`<article class="rp">
-  <header class="rp-hd"><div><small>Balanço mensal</small><h1>${esc(mLabel(k))}</h1></div><p>Finanças do casal · ${esc(people().join(' e '))}<br>Gerado em ${pad(now.getDate())}/${pad(now.getMonth()+1)}/${now.getFullYear()}</p></header>
+  <header class="rp-hd"><div><small>Balanço mensal</small><h1>${esc(mLabel(k))}</h1></div><p>Juntô · ${esc(people().join(' e '))}<br>Gerado em ${pad(now.getDate())}/${pad(now.getMonth()+1)}/${now.getFullYear()}</p></header>
   <div class="rp-kpi">
     <div style="--c:#5b3fd6"><span>Entradas</span><b>${brl(st.ent)}</b><em>salários e rendas extras</em></div>
     <div style="--c:#d93a5b"><span>Gastos</span><b>${brl(st.gastos)}</b><em>${pc(st.gastos,st.ent)} das entradas</em></div>
@@ -1706,7 +1777,7 @@ function reportHTML(k){
       ${list.map(e=>`<tr><td>${esc(e.desc)}</td><td>${esc(ownerOf(e))}</td><td>${esc(e.method||'—')}</td><td>${esc(parcTxt(e.parc))}</td><td><span class="pill ${pillOf(e.status)}">${esc(isBox(e)?'Caixinha':e.status||'Não pago')}</span></td><td class="n">${brl(amt(e))}</td></tr>`).join('')}
       </tbody></table></div>`}).join('')}
   </section>
-  <footer class="rp-ft"><span>Finanças do casal</span><span>${esc(mLabel(k))}</span></footer>
+  <footer class="rp-ft"><span>Juntô · Finanças inteligentes a dois</span><span>${esc(mLabel(k))}</span></footer>
   </article>`;
 }
 function vRel(){
@@ -1830,7 +1901,7 @@ $('#prev').onclick=()=>{const ks=monthKeys(),i=ks.indexOf(S.cur);if(i>0){S.cur=k
 $('#next').onclick=()=>{const ks=monthKeys(),i=ks.indexOf(S.cur);if(i<ks.length-1){S.cur=ks[i+1];render()}};
 $('#addExp').onclick=e=>addMenu(e.currentTarget);$('#fab').onclick=e=>addMenu(e.currentTarget);
 $('#newMonth').onclick=newMonthDlg;
-$('#q').oninput=vLanc;$('#fbtn').onclick=filtMenu;$('#fclr').onclick=()=>{S.filt={kind:'',val:''};vLanc()};
+$('#q').oninput=vLanc;$('#catEdit').onclick=catsDlg;$('#fbtn').onclick=filtMenu;$('#fclr').onclick=()=>{S.filt={kind:'',val:''};vLanc()};
 $('#tc').addEventListener('change',vHist);
 window.addEventListener('hashchange',route);
 
@@ -1896,13 +1967,13 @@ let fbApi=null;
   setSync('Carregando os dados…');
   const timer=setTimeout(()=>setSync('Sem internet agora: mostrando o que já estava salvo no celular.'),10000);
   const got=col=>{S.got.add(col);if(S.got.size>=4&&!dataReady){dataReady=true;for(const v in animSeen)delete animSeen[v]}};
-  const done=col=>{S.loaded.add(col);if(S.loaded.size>=4){clearTimeout(timer);setSync((first()?'Olá, '+first()+' · ':'')+'salvo na nuvem, atualiza nos dois celulares');setupBoxes();setupWork()}};
+  const done=col=>{S.loaded.add(col);if(S.loaded.size>=4){clearTimeout(timer);setSync((first()?'Olá, '+first()+' · ':'')+'salvo na nuvem, atualiza nos dois celulares');setupBoxes();setupWork();clearLogOnce()}};
   const fail=e=>{clearTimeout(timer);setSync(e&&e.code==='permission-denied'?'Sem permissão para ver os dados. Saia e entre de novo.':'Erro ao carregar os dados. Feche e abra o app de novo.')};
   for(const[col,key]of[['expenses','exps'],['months','months'],['debts','debts']]){
     db.collection(col).onSnapshot(s=>{const o={};s.docs.forEach(d=>{o[d.id]=d.data()});S[key]=o;got(col);if(!s.metadata.fromCache)done(col);render()},fail);
   }
   db.doc('config/main').onSnapshot(s=>{S.config=s.exists?s.data():null;got('config');if(!s.metadata.fromCache)done('config');render()},fail);
-  db.collection('log').onSnapshot(s=>{const o={};s.docs.forEach(d=>{o[d.id]=d.data()});S.log=o;if(S.view==='log')vLog()},()=>{});
+  db.collection('log').onSnapshot(s=>{const o={};s.docs.forEach(d=>{o[d.id]=d.data()});S.log=o;if(!s.metadata?.fromCache){S.logReady=true;clearLogOnce()}if(S.view==='log')vLog()},()=>{});
 })();
 
 /* ---------- importar e baixar backup ---------- */

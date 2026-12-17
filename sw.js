@@ -1,7 +1,7 @@
 // Troque a VERSAO a cada atualização do app: é ela que faz aparecer o aviso "Nova versão".
-const VERSAO = 'v5';
+const VERSAO = 'v6';
 const CACHE = 'financas-' + VERSAO;
-const BASE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const BASE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './icon-maskable-512.png', './logo-160.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)));
