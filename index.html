@@ -33,9 +33,9 @@ try{fs=initializeFirestore(app,{ignoreUndefinedProperties:true,localCache:persis
 catch{fs=initializeFirestore(app,{ignoreUndefinedProperties:true})}
 
 const db={
-  collection:name=>({onSnapshot:(cb,err)=>onSnapshot(collection(fs,name),s=>cb({docs:s.docs.map(d=>({id:d.id,data:()=>d.data()})),metadata:{fromCache:s.metadata.fromCache}}),err)}),
+  collection:name=>({onSnapshot:(cb,err)=>onSnapshot(collection(fs,name),{includeMetadataChanges:true},s=>cb({docs:s.docs.map(d=>({id:d.id,data:()=>d.data()})),metadata:{fromCache:s.metadata.fromCache}}),err)}),
   doc:path=>{const r=doc(fs,path);return{
-    onSnapshot:(cb,err)=>onSnapshot(r,s=>cb({exists:s.exists(),data:()=>s.data(),metadata:{fromCache:s.metadata.fromCache}}),err),
+    onSnapshot:(cb,err)=>onSnapshot(r,{includeMetadataChanges:true},s=>cb({exists:s.exists(),data:()=>s.data(),metadata:{fromCache:s.metadata.fromCache}}),err),
     set:data=>setDoc(r,data),
     delete:()=>deleteDoc(r)
   }}
