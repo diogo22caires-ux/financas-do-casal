@@ -1153,7 +1153,8 @@ function readIncome(fd,old){
 function incomeDlg(k,create){
   const m=S.months[k]||{};let ins=insOf(m);
   openDlg((create?'Começar ':'Entradas de ')+mLabel(k),incomeFields(m,!create),
-  fd=>{S.cur=k;put('months/'+k,{...m,...readIncome(fd,m),ins});syncLazerToExp(k)},{save:create?'Começar mês':'Salvar'});
+  fd=>{S.cur=k;const ni=readIncome(fd,m);put('months/'+k,{...m,...ni,ins});syncLazerToExp(k);
+    if(Math.abs((+m.invest||0)-ni.invest)>.004&&syncInvestToBox(k,ni.invest))addLog('A Caixinha do casal passou a ter '+brl(ni.invest)+', igual ao novo investimento.',k,'Limites e caixinhas')},{save:create?'Começar mês':'Salvar'});
   wireIncome();
   $('#dform').onclick=ev=>{const b=ev.target.closest('.delin');if(!b)return;ins=ins.filter(x=>x.id!==b.dataset.id);b.closest('li').remove();toast('A entrada sai quando você tocar em Salvar.')};
 }
@@ -1189,7 +1190,7 @@ function newMonthDlg(){
   const boxesPrev=all.filter(isBox);
   const items=[
     ...all.filter(e=>!isBox(e)&&(+e.value>0)).map(e=>({...e,key:e.id})),
-    ...boxesPrev.filter(b=>+b.value>0).map(b=>({...b,key:'b:'+b.id,fund:true}))
+    ...boxesPrev.filter(b=>+b.value>0&&!isCasalBox(b)).map(b=>({...b,key:'b:'+b.id,fund:true}))
   ].sort(sortExp);
   const row=e=>{const c=e.fund?{ok:true,note:'verba da caixinha'}:carry(e);
     return`<div class="nmr" ${!e.fund&&isLzExp(e)?'data-lz="1"':''}><label class="nmc"><input type="checkbox" name="c" value="${esc(e.key)}" ${c.ok?'checked':''}><span>${esc(e.desc||'Sem descrição')}<small>${esc(c.note)} · ${esc(ownerOf(e))}</small></span></label><input class="nmv" name="v_${esc(e.key)}" inputmode="decimal" value="${fmtNum(e.value)}" aria-label="Valor de ${esc(e.desc)} no novo mês"></div>`};
@@ -1199,7 +1200,7 @@ function newMonthDlg(){
   openDlg('Começar '+mLabel(to),`
     ${incomeFields({},false)}
     <p class="nmsec" style="margin-top:6px">Saídas que continuam</p>
-    <p class="mute" style="font-size:14px">Marquei o que se repete de ${esc(mLabel(from))}. Toque numa categoria para abrir e ver os itens (fecha pela setinha). Desmarque o que não vale e mude o valor se mudou. As caixinhas (${boxesPrev.length}) passam sozinhas para o novo mês, começando zeradas.</p>
+    <p class="mute" style="font-size:14px">Marquei o que se repete de ${esc(mLabel(from))}. Toque numa categoria para abrir e ver os itens (fecha pela setinha). Desmarque o que não vale e mude o valor se mudou. As caixinhas (${boxesPrev.length}) passam sozinhas para o novo mês, começando zeradas. A Caixinha do casal começa com o valor do Investimento.</p>
     <div class="nmlist">${secs}</div>`,
   async fd=>{
     {const rows=$$('#dform .nmn').filter(r=>!r.classList.contains('done')&&!blank(r.querySelector('[name=n_desc]').value));let bad=0;for(const r of rows){const b=nmnMissing(r);if(b)nmOpen(r.closest('.nms'),true);bad+=b}if(bad)return false}
@@ -1212,7 +1213,7 @@ function newMonthDlg(){
       if(lzIt&&!(nInc.lazer>0))nInc.lazer=num(fd.get('v_'+lzIt.key));
       put('months/'+to,{...nInc,from});
       const map={};
-      for(const b of boxesPrev){const nid=uid()+i;map[b.id]=nid;put('expenses/'+nid,{desc:b.desc,cat:b.cat,method:b.method,owner:ownerOf(b),status:'Caixinha',parc:'Até cancelar',value:0,uses:[],moves:[],month:to,ts:Date.now()+i++})}
+      for(const b of boxesPrev){const nid=uid()+i;map[b.id]=nid;put('expenses/'+nid,{desc:b.desc,cat:b.cat,method:b.method,owner:ownerOf(b),status:'Caixinha',parc:'Até cancelar',value:isCasalBox(b)?nInc.invest:0,uses:[],moves:[],month:to,ts:Date.now()+i++})}
       for(const e of items){
         if(!pick.has(e.key))continue;
         const value=num(fd.get('v_'+e.key));n++;
@@ -2043,7 +2044,7 @@ document.addEventListener('click',e=>{if(!$('#navlist').hidden&&!e.target.closes
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#navlist').hidden){navOpen(false);$('#menuBtn').focus()}});
 let rq=0;
 function render(){
-  renderNav();
+  try{setupInvestBox()}catch{}renderNav();
   const f={mes:vMes,saidas:vLanc,limites:vLim,historico:vHist,log:vLog,relatorio:vRel,ajustes:vAj}[S.view];
   if(f)f();
 }
@@ -2119,6 +2120,17 @@ applyTheme(store.get('fin-theme'));
 /* ---------- caixinhas padrão (uma vez só) ---------- */
 let migrating=false;
 /* uma vez só: acrescenta a categoria Trabalho - Diogo (se apagarem depois, não volta) */
+/* Caixinha do casal: começa cada mês com o valor do investimento das entradas; o que muda na caixinha depois fica só nela */
+const isCasalBox=e=>isBox(e)&&fold(e.desc).trim()==='caixinha do casal';
+function casalBox(k){return expsOf(k).find(isCasalBox)||null}
+function syncInvestToBox(k,v){const b=casalBox(k);if(!b||Math.abs((+b.value||0)-v)<.005)return false;const{id,...rest}=b;logMute++;try{put('expenses/'+id,{...rest,value:v})}finally{logMute--}return true}
+function setupInvestBox(){
+  if(!db||cfg().cx4||S.loaded.size<4||!S.config)return;
+  const k=monthKeys().at(-1),v=+(S.months[k]||{}).invest||0;
+  if(k&&!casalBox(k))return;/* as caixinhas padrão ainda estão sendo criadas: tenta de novo depois */
+  logMute++;try{putCfg({cx4:true})}finally{logMute--}
+  if(k&&v>0&&syncInvestToBox(k,v))addLog('A Caixinha do casal de '+mLabel(k)+' recebeu '+brl(v)+', igual ao investimento do mês.',k,'Limites e caixinhas');
+}
 function setupWork(){
   if(!db||cfg().cx3||S.loaded.size<4||!S.config)return;
   const c=[...(cfg().cats||DEF_CATS)];if(!c.includes(WORK))c.push(WORK);
@@ -2166,7 +2178,7 @@ let fbApi=null;
   setSync('Carregando os dados…');
   const timer=setTimeout(()=>setSync('Sem internet agora: mostrando o que já estava salvo no celular.'),10000);
   const got=col=>{S.got.add(col);if(S.got.size>=4&&!dataReady){dataReady=true;for(const v in animSeen)delete animSeen[v]}};
-  const done=col=>{S.loaded.add(col);if(S.loaded.size>=4){clearTimeout(timer);setSync((first()?'Olá, '+first()+' · ':'')+'salvo na nuvem, atualiza nos dois celulares');setupBoxes();setupWork();clearLogOnce()}};
+  const done=col=>{S.loaded.add(col);if(S.loaded.size>=4){clearTimeout(timer);setSync((first()?'Olá, '+first()+' · ':'')+'salvo na nuvem, atualiza nos dois celulares');setupBoxes();setupWork();setupInvestBox();clearLogOnce()}};
   const fail=e=>{clearTimeout(timer);setSync(e&&e.code==='permission-denied'?'Sem permissão para ver os dados. Saia e entre de novo.':'Erro ao carregar os dados. Feche e abra o app de novo.')};
   for(const[col,key]of[['expenses','exps'],['months','months'],['debts','debts']]){
     db.collection(col).onSnapshot(s=>{const o={};s.docs.forEach(d=>{o[d.id]=d.data()});S[key]=o;got(col);if(!s.metadata.fromCache)done(col);render()},fail);
