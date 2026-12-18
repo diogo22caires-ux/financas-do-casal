@@ -327,6 +327,20 @@ dialog h2{font-size:22px;font-weight:800;outline:none}
 .nmn .nmd{text-align:left}
 .nmn .nmm{grid-column:1/3}
 .nmn .x{width:36px;min-height:36px;padding:0;border:0;background:none;color:var(--mute)}
+.nmn{display:block!important}
+.nmn .nmf{display:grid;grid-template-columns:minmax(0,1fr) 110px 36px;gap:8px;align-items:center}
+.nmn .nmm{grid-column:1/4}
+.nmn .nmpp{gap:8px;grid-template-columns:1fr 1fr!important}
+.nmn .nmdone{grid-column:1/4;justify-self:end;min-width:110px;min-height:42px}
+.nmn .nmsum,.nmn .nmsv,.nmn .nmedit{display:none!important}
+.nmn.done{display:grid!important;grid-template-columns:minmax(0,1fr) auto 36px;gap:8px;align-items:center}
+.nmn.done .nmf{display:none}
+.nmn.done .nmsum{display:grid!important}
+.nmn.done .nmsv{display:block!important;font-size:15px;white-space:nowrap}
+.nmn.done .nmedit{display:block!important;width:36px;min-height:36px;padding:0;border:0;background:none;color:var(--mute);font-size:16px}
+.nmn.done .nmst{font-weight:500}
+.nmn .nmok{width:20px;min-height:20px;height:20px;padding:0}
+.nmn:not(.done){background:color-mix(in srgb,var(--acc) 7%,transparent);border-radius:12px}
 .nmplus{margin:4px 8px 8px;justify-self:start}
 .nmlist{display:grid;gap:14px}
 .nmsec{font-size:15px;font-weight:700;color:var(--ink)}
@@ -745,7 +759,8 @@ const credKey=l=>l.key&&l.key!=='geral'?l.key:'geral';
 const limitItems=(l,k)=>expsOf(k).filter(e=>l.kind==='credit'?mType(e.method)==='credito'&&(credKey(l)==='geral'||ownerOf(e)===l.key):l.kind==='method'?e.method===l.key:e.cat===l.key);
 const lazerOf=k=>+(S.months[k]||{}).lazer||0;
 const limVal=(l,k)=>l.kind==='cat'&&l.key==='Lazer'&&lazerOf(k)>0?lazerOf(k):(+l.value||0);
-function limitUse(l,k){const used=sum(limitItems(l,k));const v=limVal(l,k);return{used,left:v-used,pct:v?used/v:(used>0?1:0),set:v>0,v}}
+/* a saída "Lazer do mês" é a verba do Lazer, não um gasto: no limite conta o que já saiu da caixinha que ela abastece */
+function limitUse(l,k){let it=limitItems(l,k),ex=0;if(l.kind==='cat'){const lz=it.filter(e=>e.lz);if(lz.length){it=it.filter(e=>!e.lz);for(const e of lz)if(e.status==='Caixinha'&&e.box&&S.exps[e.box])ex+=boxFunds({...S.exps[e.box],id:e.box}).used}}const used=sum(it)+ex;const v=limVal(l,k);return{used,left:v-used,pct:v?used/v:(used>0?1:0),set:v>0,v}}
 const credName=key=>key==='geral'?'Valor consumido no cartão de crédito de forma geral':key==='Casal'?'Valor consumido no cartão de crédito pelo casal':'Valor consumido no cartão de crédito por '+key;
 const limName=l=>l.kind==='credit'?credName(credKey(l)):l.name;
 const limitDesc=l=>l.kind==='credit'?(credKey(l)==='geral'?'tudo que foi pago com cartão de crédito':credKey(l)==='Casal'?'os gastos do casal no cartão de crédito':'os gastos só de '+l.key+' no cartão de crédito (não conta os do casal)'):l.kind==='method'?l.key:'a categoria '+l.key;
@@ -1048,7 +1063,10 @@ function expDlg(id,preset,onDone){
     const e={...base,month:base.month||S.cur,desc:String(fd.get('desc')).trim(),value:num(fd.get('value')),cat:fd.get('cat'),parc,method:fd.get('method'),owner:fd.get('owner'),status,uses:[...(base.uses||[])],ts:base.ts||Date.now()};
     if(status==='Caixinha')e.box=fd.get('box');else delete e.box;
     if(!id&&S.me?.id){e.by=S.me.id;e.byName=S.me.name||''}
+    const lzL=lazerExp(e.month),lzOn=isLzExp(e)&&(!lzL||lzL.id===id);
+    if(lzOn)e.lz=true;else delete e.lz;
     put('expenses/'+(id||uid()),e);
+    if(lzOn)syncLazerFromExp(e.month,e.value);
     toast(id?'Saída atualizada.':'Saída adicionada.');
     onDone&&onDone();
   },id?{del:'Excluir',onDel:()=>{const old=S.exps[id];remove('expenses/'+id);toast('Saída excluída.',()=>put('expenses/'+id,old))}}:{});
@@ -1094,39 +1112,40 @@ function statusMenu(b,id){
 function markPaid(id){setStatus(id,'Pago')}
 
 /* ---------- entradas do mês ---------- */
-/* edit=true: campos vazios mostram o valor atual como dica; deixar vazio mantém o valor */
+/* edit=true: os campos já vêm com os valores de hoje, prontos para mudar ou apagar (vazio = R$ 0,00) */
 function incomeFields(m,edit){
-  const inc=m.inc||{},ph=x=>edit&&x!=null&&x!==''?money(x):'R$ 0,00';
+  const inc=m.inc||{},val=x=>edit&&+x?money(x):'';
   const legacy=edit&&!m.inc&&+m.salary;
   return `<p class="nmsec">Entradas</p>
-    ${edit?`<p class="mute" style="font-size:13px">Preencha só o que quiser mudar. Campo vazio mantém o valor de hoje (que aparece em cinza).${legacy?` Este mês foi criado com o salário somado (${brl(m.salary)}) e a renda extra somada (${brl(m.extra)}).`:''}</p>`:''}
+    ${edit?`<p class="mute" style="font-size:13px">Os valores de hoje já estão nos campos: é só mudar ou apagar. Campo vazio vale R$ 0,00.${legacy?` Este mês foi criado com o salário somado (${brl(m.salary)}) e a renda extra somada (${brl(m.extra)}); se deixar salários e rendas extras vazios, esses totais continuam.`:''}</p>`:''}
     ${people().map(p=>`<div class="g2">
-      <label>Salário ${esc(p)}<input name="sal_${esc(p)}" class="i-sal" data-ph="${legacy?0:num(inc[p]?.salary)}" inputmode="decimal" placeholder="${ph(inc[p]?.salary)}"></label>
-      <label>Renda extra ${esc(p)}<input name="ext_${esc(p)}" inputmode="decimal" placeholder="${ph(inc[p]?.extra)}"></label>
+      <label>Salário ${esc(p)}<input name="sal_${esc(p)}" class="i-sal" inputmode="decimal" value="${legacy?'':val(inc[p]?.salary)}" placeholder="R$ 0,00"></label>
+      <label>Renda extra ${esc(p)}<input name="ext_${esc(p)}" inputmode="decimal" value="${legacy?'':val(inc[p]?.extra)}" placeholder="R$ 0,00"></label>
     </div>`).join('')}
     <div class="g2">
-      <label>Lazer (10% dos salários somados)<input id="i-laz" name="lazer" inputmode="decimal" placeholder="${ph(m.lazer)}"></label>
-      <label>Investimento<input name="invest" inputmode="decimal" placeholder="${ph(m.invest)}"></label>
+      <label>Lazer (10% dos salários somados)<input id="i-laz" name="lazer" inputmode="decimal" value="${val(m.lazer)}" placeholder="R$ 0,00"></label>
+      <label>Investimento<input name="invest" inputmode="decimal" value="${val(m.invest)}" placeholder="R$ 0,00"></label>
     </div>
+    <p class="mute" style="font-size:13px;margin-top:-4px">O Lazer fica ligado à saída "Lazer do mês" da categoria Lazer: mudar um muda o outro.</p>
     ${edit&&insOf(m).length?`<p class="nmsec">Entradas extras</p><ul class="plain uses">${insOf(m).map(x=>`<li><span>${esc(dShort(x.d))} ${esc(x.desc)} · ${esc(x.who)}</span><span><b>${brl(x.v)}</b> <button type="button" class="delin" data-id="${esc(x.id)}" aria-label="Remover entrada">✕</button></span></li>`).join('')}</ul>`:''}`;
 }
 function wireIncome(){
   const laz=$('#i-laz');let touched=false;
   laz.oninput=()=>{touched=!blank(laz.value)};
   $$('#dform .i-sal').forEach(i=>i.addEventListener('input',()=>{
-    if(touched)return;const t=$$('#dform .i-sal').reduce((s,x)=>s+(blank(x.value)?+x.dataset.ph||0:num(x.value)),0);
-    laz.value=t?money(Math.round(t*10)/100):'';
+    if(touched)return;const t=$$('#dform .i-sal').reduce((s,x)=>s+(blank(x.value)?0:num(x.value)),0);
+    laz.value=t?money(Math.round(t*10)/100):'';laz.dispatchEvent(new Event('lz'));
   }));
 }
 function readIncome(fd,old){
-  old=old||{};const oi=old.inc||{};const keep=(v,o)=>blank(v)?(+o||0):num(v);
+  old=old||{};const keep=v=>blank(v)?0:num(v);
   const legacy=!old.inc&&old.salary!=null;
   let any=false;const inc={};let sal=0,ext=0;
   for(const p of people()){
     const s=fd.get('sal_'+p),x=fd.get('ext_'+p);if(!blank(s)||!blank(x))any=true;
-    inc[p]={salary:keep(s,legacy?0:oi[p]?.salary),extra:keep(x,legacy?0:oi[p]?.extra)};sal+=inc[p].salary;ext+=inc[p].extra;
+    inc[p]={salary:keep(s),extra:keep(x)};sal+=inc[p].salary;ext+=inc[p].extra;
   }
-  const r={lazer:keep(fd.get('lazer'),old.lazer),invest:keep(fd.get('invest'),old.invest)};
+  const r={lazer:keep(fd.get('lazer')),invest:keep(fd.get('invest'))};
   if(legacy&&!any)Object.assign(r,{salary:+old.salary||0,extra:+old.extra||0});
   else Object.assign(r,{inc,salary:sal,extra:ext});
   return r;
@@ -1134,10 +1153,23 @@ function readIncome(fd,old){
 function incomeDlg(k,create){
   const m=S.months[k]||{};let ins=insOf(m);
   openDlg((create?'Começar ':'Entradas de ')+mLabel(k),incomeFields(m,!create),
-  fd=>{S.cur=k;put('months/'+k,{...m,...readIncome(fd,m),ins})},{save:create?'Começar mês':'Salvar'});
+  fd=>{S.cur=k;put('months/'+k,{...m,...readIncome(fd,m),ins});syncLazerToExp(k)},{save:create?'Começar mês':'Salvar'});
   wireIncome();
   $('#dform').onclick=ev=>{const b=ev.target.closest('.delin');if(!b)return;ins=ins.filter(x=>x.id!==b.dataset.id);b.closest('li').remove();toast('A entrada sai quando você tocar em Salvar.')};
 }
+
+/* ---------- Lazer: valor das entradas e saída "Lazer do mês" (categoria Lazer) andam juntos ---------- */
+const isLzExp=e=>!!e&&e.cat==='Lazer'&&!isBox(e)&&(!!e.lz||/lazer/.test(fold(e.desc)));
+function lazerExp(k){const l=expsOf(k).filter(isLzExp);return l.find(e=>e.lz)||l[0]||null}
+function lzMethod(){const all=Object.values(S.exps).filter(isLzExp).sort((a,b)=>(b.ts||0)-(a.ts||0));return(all[0]&&all[0].method)||methods()[0].name}
+function syncLazerToExp(k){
+  const v=lazerOf(k),e=lazerExp(k);
+  if(e){if(Math.abs((+e.value||0)-v)<.005&&e.lz)return;const{id,...rest}=e;logMute++;try{put('expenses/'+id,{...rest,value:v,lz:true})}finally{logMute--};return}
+  if(v<=0)return;
+  logMute++;try{put('expenses/'+uid(),{desc:'Lazer do mês',cat:'Lazer',value:v,method:lzMethod(),owner:'Casal',parc:'Até cancelar',status:'Não pago',uses:[],month:k,ts:Date.now(),lz:true})}finally{logMute--}
+  addLog('Criou a saída "Lazer do mês" em Lazer com '+brl(v)+', ligada ao Lazer das entradas.',k,'Saídas');
+}
+function syncLazerFromExp(k,v){const m=S.months[k];if(!m||Math.abs((+m.lazer||0)-v)<.005)return;logMute++;try{put('months/'+k,{...m,lazer:v})}finally{logMute--}}
 
 /* ---------- novo mês ---------- */
 function carry(e){
@@ -1160,7 +1192,7 @@ function newMonthDlg(){
     ...boxesPrev.filter(b=>+b.value>0).map(b=>({...b,key:'b:'+b.id,fund:true}))
   ].sort(sortExp);
   const row=e=>{const c=e.fund?{ok:true,note:'verba da caixinha'}:carry(e);
-    return`<div class="nmr"><label class="nmc"><input type="checkbox" name="c" value="${esc(e.key)}" ${c.ok?'checked':''}><span>${esc(e.desc||'Sem descrição')}<small>${esc(c.note)} · ${esc(ownerOf(e))}</small></span></label><input class="nmv" name="v_${esc(e.key)}" inputmode="decimal" value="${fmtNum(e.value)}" aria-label="Valor de ${esc(e.desc)} no novo mês"></div>`};
+    return`<div class="nmr" ${!e.fund&&isLzExp(e)?'data-lz="1"':''}><label class="nmc"><input type="checkbox" name="c" value="${esc(e.key)}" ${c.ok?'checked':''}><span>${esc(e.desc||'Sem descrição')}<small>${esc(c.note)} · ${esc(ownerOf(e))}</small></span></label><input class="nmv" name="v_${esc(e.key)}" inputmode="decimal" value="${fmtNum(e.value)}" aria-label="Valor de ${esc(e.desc)} no novo mês"></div>`};
   const cl=cats().includes(WORK)?cats():[...cats(),WORK];
   const secs=cl.map(c=>{const list=items.filter(e=>e.cat===c);const col=sheetColor(c);
     return`<section class="nms" data-cat="${esc(c)}"><h3 class="nmh" style="background:${col};color:${inkOn(col)}" aria-expanded="false"><span class="gn">${esc(c)} <small>${list.length?list.length+' '+(list.length>1?'itens':'item'):'nenhum item'}</small></span><button type="button" class="gchev" aria-label="Abrir ${esc(c)}"><i class="chev"></i></button></h3><div class="gbody"><div class="gin"><div class="nml">${list.map(row).join('')}</div><div class="nmadd"></div><button type="button" class="sm ghost nmplus" data-cat="${esc(c)}">+ Adicionar saída nova em ${esc(c)}</button></div></div></section>`}).join('');
@@ -1170,12 +1202,15 @@ function newMonthDlg(){
     <p class="mute" style="font-size:14px">Marquei o que se repete de ${esc(mLabel(from))}. Toque numa categoria para abrir e ver os itens (fecha pela setinha). Desmarque o que não vale e mude o valor se mudou. As caixinhas (${boxesPrev.length}) passam sozinhas para o novo mês, começando zeradas.</p>
     <div class="nmlist">${secs}</div>`,
   async fd=>{
-    {const rows=$$('#dform .nmn').filter(r=>!blank(r.querySelector('[name=n_desc]').value));let bad=0;for(const r of rows){const b=missing([[r.querySelector('[name=n_val]'),'valor da saída nova'],[r.querySelector('[name=n_met]'),'forma de pagamento da saída nova'],[r.querySelector('[name=n_own]'),'de quem é a saída nova']]);if(b)nmOpen(r.closest('.nms'),true);bad+=b}if(bad)return false}
+    {const rows=$$('#dform .nmn').filter(r=>!r.classList.contains('done')&&!blank(r.querySelector('[name=n_desc]').value));let bad=0;for(const r of rows){const b=nmnMissing(r);if(b)nmOpen(r.closest('.nms'),true);bad+=b}if(bad)return false}
     ensureWork();
     const pick=new Set(fd.getAll('c'));S.cur=to;logMute++;
     let i=0,n=0;
     try{
-      put('months/'+to,{...readIncome(fd,{}),from});
+      const nInc=readIncome(fd,{});
+      const lzIt=items.find(e=>!e.fund&&pick.has(e.key)&&isLzExp(e)&&e.lz)||items.find(e=>!e.fund&&pick.has(e.key)&&isLzExp(e));
+      if(lzIt&&!(nInc.lazer>0))nInc.lazer=num(fd.get('v_'+lzIt.key));
+      put('months/'+to,{...nInc,from});
       const map={};
       for(const b of boxesPrev){const nid=uid()+i;map[b.id]=nid;put('expenses/'+nid,{desc:b.desc,cat:b.cat,method:b.method,owner:ownerOf(b),status:'Caixinha',parc:'Até cancelar',value:0,uses:[],moves:[],month:to,ts:Date.now()+i++})}
       for(const e of items){
@@ -1185,25 +1220,61 @@ function newMonthDlg(){
         const c=carry(e);const{id,key,fund,box,moves,...rest}=e;
         const ne={...rest,owner:ownerOf(e),month:to,parc:c.parc,value,status:'Não pago',uses:[],ts:Date.now()+i++};
         if(e.status==='Caixinha'&&box&&map[box]){ne.status='Caixinha';ne.box=map[box]}
+        if(e===lzIt){ne.value=nInc.lazer;ne.lz=true}else delete ne.lz;
         put('expenses/'+uid()+i,ne);
       }
-      const ds=fd.getAll('n_desc'),vs=fd.getAll('n_val'),ms=fd.getAll('n_met'),cs=fd.getAll('n_cat'),os=fd.getAll('n_own');
-      ds.forEach((d,j)=>{d=String(d).trim();if(!d)return;n++;put('expenses/'+uid()+i,{desc:d,value:num(vs[j]),cat:cs[j],method:ms[j],owner:os[j],parc:'Única',status:'Não pago',uses:[],month:to,ts:Date.now()+i++})});
+      let lzNew=!lzIt&&nInc.lazer>0;
+      for(const r of $$('#dform .nmn')){
+        const g=s=>r.querySelector(s).value,d=String(g('[name=n_desc]')).trim();
+        if(!d||(r.classList.contains('done')&&!r.querySelector('.nmok').checked))continue;n++;
+        const ne={desc:d,value:num(g('[name=n_val]')),cat:g('[name=n_cat]'),method:g('[name=n_met]'),owner:g('[name=n_own]'),parc:nmnParc(r),status:'Não pago',uses:[],month:to,ts:Date.now()+i++};
+        if(lzNew&&isLzExp(ne)){ne.value=nInc.lazer;ne.lz=true;lzNew=false}
+        put('expenses/'+uid()+i,ne);
+      }
+      if(lzNew){n++;put('expenses/'+uid()+i,{desc:'Lazer do mês',cat:'Lazer',value:nInc.lazer,method:lzMethod(),owner:'Casal',parc:'Até cancelar',status:'Não pago',uses:[],month:to,ts:Date.now()+i++,lz:true})}
     }finally{logMute--}
     {const nm=S.months[to]||{};addLog('Criou o mês '+mLabel(to)+' com '+n+' saídas e '+boxesPrev.length+' caixinhas (zeradas). Entradas: salários '+brl(nm.salary)+', renda extra '+brl(nm.extra)+', lazer '+brl(nm.lazer)+', investimento '+brl(nm.invest)+'.',to,'Novo mês')}
     location.hash='#mes';
     toast(mLabel(to)+' criado com '+n+' saídas.');
   },{save:'Criar mês'});
   wireIncome();
+  {/* Lazer das entradas <-> valor da linha "Lazer do mês" dentro da categoria Lazer */
+    const laz=$('#i-laz'),lzr=$('#dform .nmr[data-lz] .nmv');
+    if(lzr){const a=()=>{if(!blank(laz.value))lzr.value=laz.value};laz.addEventListener('input',a);laz.addEventListener('lz',a);lzr.addEventListener('input',()=>{laz.value=lzr.value})}}
   $('#dform').onclick=ev=>{
+    const okb=ev.target.closest('.nmn .nmdone');if(okb){const r=okb.closest('.nmn');if(nmnMissing(r,true))return;nmnClose(r);return}
+    const ed=ev.target.closest('.nmn .nmedit');if(ed){ed.closest('.nmn').classList.remove('done');return}
     const chev=ev.target.closest('.nms .gchev');if(chev){nmOpen(chev.closest('.nms'));return}
     const hd=ev.target.closest('.nms .nmh');if(hd){const s=hd.closest('.nms');if(!s.classList.contains('open'))nmOpen(s,true);return}
     const plus=ev.target.closest('.nmplus');
     if(plus){const c=plus.dataset.cat;const w=document.createElement('div');w.className='nmn';
-      w.innerHTML=`<input class="nmd" name="n_desc" placeholder="Descrição" autocomplete="off" aria-label="Descrição"><input name="n_val" inputmode="decimal" placeholder="R$ 0,00" aria-label="Valor"><button type="button" class="x" aria-label="Remover">✕</button><div class="nmm g2"><select name="n_met" aria-label="Forma de pagamento">${mOpts("",true)}</select><select name="n_own" aria-label="De quem é">${opts(owners(),"",true)}</select></div><input type="hidden" name="n_cat" value="${esc(c)}">`;
-      plus.previousElementSibling.append(w);w.querySelectorAll('select').forEach(s=>enhance(s,true));return}
+      w.innerHTML=`<label class="nmc nmsum"><input type="checkbox" class="nmok" checked><span><b class="nmst"></b><small class="nmsn"></small></span></label><b class="nmsv"></b><button type="button" class="nmedit" aria-label="Editar saída nova">✎</button>
+        <div class="nmf"><input class="nmd" name="n_desc" placeholder="Descrição" autocomplete="off" aria-label="Descrição"><input name="n_val" inputmode="decimal" placeholder="R$ 0,00" aria-label="Valor"><button type="button" class="x" aria-label="Remover">✕</button>
+        <div class="nmm g2"><label>Forma de pagamento<select name="n_met">${mOpts("",true)}</select></label><label>De quem é<select name="n_own">${opts(owners(),"",true)}</select></label></div>
+        <div class="nmm g2"><label>Repetição<select name="n_pt">${opts(PARC,"",true)}</select></label><div class="g2 nmpp" hidden><label>Parcela<input name="n_pa" type="number" min="1" inputmode="numeric" placeholder="1"></label><label>de<input name="n_ptot" type="number" min="1" inputmode="numeric" placeholder="10"></label></div></div>
+        <button type="button" class="pri sm nmdone">OK</button></div><input type="hidden" name="n_cat" value="${esc(c)}">`;
+      plus.previousElementSibling.append(w);w.querySelectorAll('select').forEach(s=>enhance(s,true));
+      const pt=w.querySelector('[name=n_pt]');pt.addEventListener('change',()=>{w.querySelector('.nmpp').hidden=pt.value!=='Parcelado'});
+      w.querySelector('.nmd').focus();return}
     const x=ev.target.closest('.nmn .x');if(x)x.closest('.nmn').remove();
   };
+}
+
+/* saída nova dentro do + Mês: conferir, fechar com OK, montar a repetição */
+function nmnParc(r){const p=r.querySelector('[name=n_pt]').value;return p==='Parcelado'?`${Math.max(1,+r.querySelector('[name=n_pa]').value||1)}/${Math.max(1,+r.querySelector('[name=n_ptot]').value||1)}`:(p||'Única')}
+function nmnMissing(r,all){
+  const q=s=>r.querySelector(s);
+  const req=[[q('[name=n_val]'),'valor da saída nova'],[q('[name=n_met]'),'forma de pagamento da saída nova'],[q('[name=n_own]'),'de quem é a saída nova'],[q('[name=n_pt]'),'repetição da saída nova']];
+  if(all)req.unshift([q('[name=n_desc]'),'descrição da saída nova']);
+  if(q('[name=n_pt]').value==='Parcelado')req.push([q('[name=n_pa]'),'número da parcela'],[q('[name=n_ptot]'),'total de parcelas']);
+  return missing(req);
+}
+function nmnClose(r){
+  const q=s=>r.querySelector(s),p=nmnParc(r),m=/^(\d+)\/(\d+)$/.exec(p);
+  q('.nmst').textContent=q('[name=n_desc]').value.trim();
+  q('.nmsn').textContent='saída nova · '+(m?`parcela ${m[1]} de ${m[2]}`:p==='Até cancelar'?'até cancelar':'gasto único')+' · '+q('[name=n_own]').value;
+  q('.nmsv').textContent=money(num(q('[name=n_val]').value));
+  q('.nmok').checked=true;r.classList.add('done');
 }
 
 /* ---------- caixinhas ---------- */
@@ -1535,28 +1606,28 @@ function limTile({l,i,key},k,home){
   const btns=home?'':`<div class="tb">${i!=null?`<button class="pri" data-act="limitset" data-i="${i}">Definir limite</button><button class="ghost" data-act="limitedit" data-i="${i}">Editar</button>`:`<button class="pri" data-act="limitcreate" data-kind="${esc(l.kind)}" data-key="${esc(key)}">Definir limite</button>`}</div>`;
   return`<div class="tile ${t} ${u.set?'':'na'}" ${home?'data-act="golim"':''}>
     <h3>${esc(limName(l))}</h3>
-    <div class="n tone-n" ${N(u.set?u.left:u.used,u.set?'left':'')}>${u.set?leftTxt(u.left):brl(u.used)}</div>
-    <small>${u.set?(u.left<0?'passou do limite':'disponível'):'usado · sem limite definido'}</small>
+    <div class="n tone-n" ${N(u.used)}>${brl(u.used)}</div>
+    <small>${u.set?(u.left<0?'já gasto · passou do limite':'já gasto'):'já gasto · sem limite definido'}</small>
     <div class="bar tone"><i style="width:${u.set?pctW(u.pct):'0%'}"></i></div>
-    <small>Usado ${brl(u.used)}${u.set?' de '+brl(u.v):''}</small>${extra}${btns}</div>`;
+    <small>${u.set?(u.left<0?'Passou <b>'+brl(-u.left)+'</b> do limite de '+brl(u.v):'Ainda pode utilizar <b>'+brl(u.left)+'</b> de '+brl(u.v)):'Defina um limite para acompanhar'}</small>${extra}${btns}</div>`;
 }
 function boxTile(e,home){
   const f=boxFunds(e),v=f.total,used=f.used,left=v-used,p=v?used/v:(used>0?1:0),t=tone(p);
   const nAsg=assignedTo(e.id).length;
   return`<div class="tile ${t}" ${home?'data-act="golim"':''}>
     <h3><i class="dot" style="background:${catColor(e.cat)};margin:0"></i>${esc(e.desc||'Caixinha')}</h3>
-    <div class="n tone-n" ${N(left,'left')}>${leftTxt(left)}</div>
-    <small>${v===0&&used===0?'vazia neste mês':left<0?'acima do guardado':'ainda pode usar'} · ${esc(ownerOf(e))}</small>
+    <div class="n tone-n" ${N(used)}>${brl(used)}</div>
+    <small>${v===0&&used===0?'vazia neste mês':left<0?'já gasto · acima do guardado':'já gasto'} · ${esc(ownerOf(e))}</small>
     <div class="bar tone"><i style="width:${pctW(p)}"></i></div>
-    <small>Usado ${brl(used)} de ${brl(v)}${nAsg?' · '+nAsg+' saída'+(nAsg>1?'s':''):''}</small>
+    <small>${v===0&&used===0?'Nada guardado ainda':left<0?'Passou <b>'+brl(-left)+'</b> do guardado de '+brl(v):'Ainda pode utilizar <b>'+brl(left)+'</b> de '+brl(v)}${nAsg?' · '+nAsg+' saída'+(nAsg>1?'s':''):''}</small>
     ${home?'':`<div class="tb"><button class="pri" data-act="use" data-id="${esc(e.id)}">Utilizar</button><button class="ghost" data-act="boxview" data-id="${esc(e.id)}">Detalhes</button></div>`}</div>`;
 }
 function debtTile(d){
   const{total,paid,s}=debtInfo(d),p=total?Math.min(1,paid/total):0,left=Math.max(0,total-paid),t=debtTone(p,s);
   return`<div class="tile ${t}">
-    <h3>${esc(d.name)}</h3><div class="n tone-n" ${N(left)}>${brl(left)}</div><small>ainda falta pagar${s?' · '+s.paidCount+' de '+s.n+' parcelas':''}</small>
+    <h3>${esc(d.name)}</h3><div class="n tone-n" ${N(paid)}>${brl(paid)}</div><small>já pago${s?' · '+s.paidCount+' de '+s.n+' parcelas':''}</small>
     <div class="bar tone"><i style="width:${(p*100).toFixed(1)}%"></i></div>
-    <small>${brl(paid)} de ${brl(total)} pagos</small>
+    <small>Ainda falta pagar <b>${brl(left)}</b> de ${brl(total)}</small>
     <div class="tb"><button class="ghost" data-act="debt" data-id="${esc(d.id)}">Editar</button></div></div>`;
 }
 function boxView(id){
