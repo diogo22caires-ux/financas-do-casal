@@ -393,6 +393,19 @@ header{padding-top:max(14px,env(safe-area-inset-top,0px))}/* blocos compactos */
 .tile .tb button{flex:1;min-height:34px;font-size:13px;padding:0 8px}
 .tile .tb .ghost{color:var(--mute);text-decoration:underline;text-underline-offset:3px}
 .tile.na .n{color:var(--mute)}
+.tile .tb{flex-wrap:wrap}
+.tile .tb .pri{flex:1 0 auto}
+.tile .tb .lv{flex-basis:100%}
+.who{font-weight:800}
+.w-all{color:light-dark(#6a45d8,#c0afff)}.w-casal{color:light-dark(#0b7a78,#4fdcd3)}.w-p0{color:light-dark(#1f5fd0,#7fb4ff)}.w-p1{color:light-dark(#c02a86,#ff93d2)}
+.cardl{font-size:12.5px;border-top:1px solid var(--line);padding-top:8px;margin-top:2px}
+.cardl p{color:var(--mute);margin-bottom:4px}
+.cardl li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;padding:3px 0}
+.cardl li>b{white-space:nowrap;margin-left:auto}
+.cardl li.sub{padding-left:10px;color:var(--mute)}
+.cardl small,.lvd small{display:block}
+.lvt{font-weight:700;margin-bottom:12px}
+.lvd{min-width:0;overflow-wrap:anywhere}.lvd small{color:var(--mute);font-size:12px}.lvv{white-space:nowrap}
 .tiles.home{grid-template-columns:repeat(2,minmax(0,1fr))}
 .tiles.home .tile{background:var(--soft)}
 .subhd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
@@ -570,7 +583,9 @@ nav.tabs{position:sticky;top:0;z-index:5}
   .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .tile{padding:12px}
   .tile .n{font-size:19px}
-  .tile .tb{flex-direction:column;gap:2px}
+  .tile .tb{flex-direction:column;flex-wrap:nowrap;gap:4px}
+  .tile .tb button{flex:none!important;width:100%}
+  .tiles:not(.home) .tile.wide{grid-column:1/-1}
   .tile .tb .ghost{min-height:30px}
   .mnav select{font-size:15px;padding:8px}
   .tot3{gap:6px}
@@ -731,7 +746,8 @@ const assignedTo=id=>Object.entries(S.exps).filter(([,e])=>e.box===id&&e.status=
 const movesOf=e=>(e.moves||[]).reduce((s,m)=>s+(+m.v||0),0);
 const boxName=id=>(S.exps[id]||{}).desc||'caixinha';
 function boxFunds(b){const own=+b.value||0,asg=assignedTo(b.id).reduce((s,e)=>s+(+e.value||0),0),mv=movesOf(b);return{own,asg,mv,total:own+asg+mv,used:usedOf(b)}}
-const amt=e=>{if(isBox(e)){const f=boxFunds(e);return Math.max(f.own,f.used-f.asg-f.mv)}return +e.value||0};
+/* o dinheiro que a Caixinha do casal recebe do Investimento já foi descontado como investimento: só o que passar dele conta como gasto */
+const amt=e=>{if(isBox(e)){const f=boxFunds(e),v=Math.max(f.own,f.used-f.asg-f.mv);return isCasalBox(e)?Math.max(0,v-(+(S.months[e.month]||{}).invest||0)):v}return +e.value||0};
 const sum=a=>a.reduce((s,e)=>s+amt(e),0);
 const sortExp=(a,b)=>(cats().indexOf(a.cat)-cats().indexOf(b.cat))||((a.ts||0)-(b.ts||0))||String(a.desc).localeCompare(String(b.desc));
 const parcTxt=p=>p==='Recorrente'?'Até cancelar':(p||'Única');
@@ -756,14 +772,20 @@ function stats(k){
   return{m,ex,gastos,ent,inv,saldo:ent-gastos-inv,byCat:cats().map(c=>({c,v:sum(ex.filter(e=>e.cat===c))}))};
 }
 const credKey=l=>l.key&&l.key!=='geral'?l.key:'geral';
-const limitItems=(l,k)=>expsOf(k).filter(e=>l.kind==='credit'?mType(e.method)==='credito'&&(credKey(l)==='geral'||ownerOf(e)===l.key):l.kind==='method'?e.method===l.key:e.cat===l.key);
+/* Trabalho - Diogo também é gasto do Diogo no cartão */
+const workPerson=()=>people().find(p=>WORK.endsWith('- '+p));
+const isMesada=c=>/^mesada\b/i.test(c||'');
+const inCard=(e,key)=>key==='geral'||ownerOf(e)===key||(ownerOf(e)===WORK&&key===workPerson());
+const limitItems=(l,k)=>expsOf(k).filter(e=>l.kind==='credit'?mType(e.method)==='credito'&&inCard(e,credKey(l)):l.kind==='method'?e.method===l.key:e.cat===l.key);
 const lazerOf=k=>+(S.months[k]||{}).lazer||0;
-const limVal=(l,k)=>l.kind==='cat'&&l.key==='Lazer'&&lazerOf(k)>0?lazerOf(k):(+l.value||0);
-/* a saída "Lazer do mês" é a verba do Lazer, não um gasto: no limite conta o que já saiu da caixinha que ela abastece */
-function limitUse(l,k){let it=limitItems(l,k),ex=0;if(l.kind==='cat'){const lz=it.filter(e=>e.lz);if(lz.length){it=it.filter(e=>!e.lz);for(const e of lz)if(e.status==='Caixinha'&&e.box&&S.exps[e.box])ex+=boxFunds({...S.exps[e.box],id:e.box}).used}}const used=sum(it)+ex;const v=limVal(l,k);return{used,left:v-used,pct:v?used/v:(used>0?1:0),set:v>0,v}}
-const credName=key=>key==='geral'?'Valor consumido no cartão de crédito de forma geral':key==='Casal'?'Valor consumido no cartão de crédito pelo casal':'Valor consumido no cartão de crédito por '+key;
+function limitUse(l,k){const used=sum(limitItems(l,k)),v=+l.value||0;return{used,left:v-used,pct:v?used/v:(used>0?1:0),set:v>0,v}}
+const credWho=key=>key==='geral'?'por todos':key==='Casal'?'pelo casal':'por '+key;
+const credBase=key=>(key==='geral'?'Valor total consumido':'Valor consumido')+' no cartão de crédito ';
+const credName=key=>credBase(key)+credWho(key);
+const whoCls=key=>key==='geral'?'w-all':key==='Casal'?'w-casal':'w-p'+Math.max(0,people().indexOf(key))%2;
+const limTitle=l=>l.kind==='credit'?`<span>${credBase(credKey(l))}<b class="who ${whoCls(credKey(l))}">${esc(credWho(credKey(l)))}</b></span>`:esc(l.name);
 const limName=l=>l.kind==='credit'?credName(credKey(l)):l.name;
-const limitDesc=l=>l.kind==='credit'?(credKey(l)==='geral'?'tudo que foi pago com cartão de crédito':credKey(l)==='Casal'?'os gastos do casal no cartão de crédito':'os gastos só de '+l.key+' no cartão de crédito (não conta os do casal)'):l.kind==='method'?l.key:'a categoria '+l.key;
+const limitDesc=l=>l.kind==='credit'?(credKey(l)==='geral'?'tudo que foi pago com cartão de crédito':credKey(l)==='Casal'?'os gastos do casal no cartão de crédito':'os gastos de '+l.key+' no cartão de crédito'+(l.key===workPerson()?', incluindo '+WORK:'')+' (não conta os do casal)'):l.kind==='method'?l.key:'a categoria '+l.key;
 
 /* parcelamentos (para ligar com dívidas) */
 function seriesList(){
@@ -821,7 +843,7 @@ function addLog(text,month,area){
 const q=s=>'"'+(s||'sem nome')+'"';
 const stTxt=e=>e.status==='Caixinha'&&e.box?'Caixinha ('+boxName(e.box)+')':(e.status||'Não pago');
 const EXF=[['desc','Descrição',v=>q(v)],['value','Valor',v=>brl(v)],['cat','Categoria',v=>v||'—'],['method','Forma de pagamento',v=>v||'—'],['owner','De quem é',v=>v||'Indefinido'],['parc','Repetição',v=>parcTxt(v)]];
-const limArea=l=>'Limites e caixinhas › '+(l.kind==='credit'?'Cartões de crédito':l.kind==='cat'?'Limites por categoria':'Limites por forma de pagamento');
+const limArea=l=>'Limites e caixinhas › '+(l.kind==='credit'?'Cartões de crédito':l.kind==='cat'?'Mesadas':'Limites por forma de pagamento');
 const limId=l=>l.kind+'|'+(l.kind==='credit'?credKey(l):l.key);
 /* devolve uma lista de {area,text} bem detalhada */
 function describe(path,old,nw){
@@ -1350,12 +1372,11 @@ function limitDlg(i,quick,preset){
       const subs=limits().filter(x=>x.kind==='credit'&&credKey(x)!=='geral');const t=subs.reduce((s,x)=>s+(+x.value||0),0);
       if(subs.length)extra=`<p class="mute" style="font-size:13px">Hoje os limites de casal, ${esc(people().join(' e '))} somam ${brl(t)}.</p>`;
     }
-    if(l.kind==='cat'&&l.key==='Lazer'&&lazerOf(S.cur)>0)extra=`<p class="mute" style="font-size:13px">Em ${esc(mLabel(S.cur))} vale o Lazer informado nas entradas do mês (${brl(lazerOf(S.cur))}). Este valor fica para os meses sem Lazer informado.</p>`;
     openDlg('Definir limite: '+limName(l),`<label>Limite por mês (R$)<input id="l-v" name="value" inputmode="decimal" value="${l.value?fmtNum(l.value):''}" required placeholder="R$ 0,00"></label><p class="mute" style="font-size:13px">Conta ${esc(limitDesc(l))}.</p>${extra}`,fd=>save({...l,value:num(fd.get('value'))}));return;
   }
   const credOpts=['geral','Casal',...people()].map(x=>`<option value="${esc(x)}" ${l.kind==='credit'&&credKey(l)===x?'selected':''}>${esc(credName(x))}</option>`).join('');
   openDlg(i!=null?'Editar limite':'Novo limite',`
-    <label>Tipo de limite<select id="l-k" name="kind"><option value="credit" ${l.kind==='credit'?'selected':''}>Cartão de crédito</option><option value="cat" ${l.kind==='cat'?'selected':''}>Uma categoria (ex.: Lazer)</option><option value="method" ${l.kind==='method'?'selected':''}>Uma forma de pagamento</option></select></label>
+    <label>Tipo de limite<select id="l-k" name="kind"><option value="credit" ${l.kind==='credit'?'selected':''}>Cartão de crédito</option><option value="cat" ${l.kind==='cat'?'selected':''}>Mesada</option></select></label>
     <label id="l-kl">Qual<select id="l-key" name="key"></select></label>
     <p class="mute" id="l-help" style="font-size:13px"></p>
     <label>Nome<input id="l-n" name="name" value="${esc(l.name||'')}" required></label>
@@ -1365,7 +1386,7 @@ function limitDlg(i,quick,preset){
   let nameTouched=i!=null;
   const autoName=()=>{if(nameTouched)return;const k=$('#l-k').value,key=$('#l-key').value;$('#l-n').value=k==='credit'?credName(key):key};
   const help=()=>{const k=$('#l-k').value;$('#l-help').textContent='Conta '+limitDesc({kind:k,key:$('#l-key').value})+'.'};
-  const fill=()=>{const k=$('#l-k').value;$('#l-key').innerHTML=k==='credit'?credOpts:k==='method'?mOpts(l.key):opts(cats().filter(c=>c!=='Cartão do casal'),l.key);autoName();help()};
+  const fill=()=>{const k=$('#l-k').value;$('#l-key').innerHTML=k==='credit'?credOpts:opts(cats().filter(isMesada),l.key);autoName();help()};
   fill();$('#l-k').addEventListener('change',fill);$('#l-key').addEventListener('change',()=>{autoName();help()});$('#l-n').oninput=()=>{nameTouched=true};
 }
 function debtDlg(id){
@@ -1588,25 +1609,50 @@ function creditLimits(){
     return i>=0?{l:ls[i],i}:{l:{kind:'credit',key,name:credName(key),value:0},i:null,key};
   });
 }
-function otherLimits(k){
-  const r=limits().map((l,i)=>({l,i})).filter(x=>x.l.kind!=='credit'&&!(x.l.kind==='cat'&&x.l.key==='Cartão do casal'));
-  if(lazerOf(k)>0&&!r.some(x=>x.l.kind==='cat'&&x.l.key==='Lazer'))r.push({l:{kind:'cat',key:'Lazer',name:'Lazer',value:0},i:null,key:'Lazer'});
-  return r;
+function mesadaLimits(){
+  const ls=limits();
+  return cats().filter(isMesada).map(key=>{
+    const i=ls.findIndex(l=>l.kind==='cat'&&l.key===key);
+    return i>=0?{l:ls[i],i}:{l:{kind:'cat',key,name:key,value:0},i:null,key};
+  });
+}
+/* quem gastou quanto no cartão; Trabalho - Diogo já está dentro do valor do Diogo */
+function cardLines(items){
+  const v=f=>sum(items.filter(f)),wp=workPerson(),work=v(e=>ownerOf(e)===WORK);
+  const ln=(n,key,x,note)=>`<li${note?' class="sub"':''}><span>${key?`<b class="who ${whoCls(key)}">${esc(n)}:</b>`:esc(n)+':'}${note?`<small>${esc(note)}</small>`:''}</span><b>${brl(x)}</b></li>`;
+  const wl=note=>ln(WORK,'',work,note);
+  const rest=v(e=>!['Casal',WORK,...people()].includes(ownerOf(e)));
+  return`<div class="cardl"><p>Valores consumidos do cartão:</p><ul class="plain">${ln('Casal','Casal',v(e=>ownerOf(e)==='Casal'))}${people().map(p=>ln(p,p,v(e=>inCard(e,p)))+(p===wp?wl('já somado em '+p):'')).join('')}${wp?'':wl()}${rest>.004?ln('Sem responsável','',rest):''}</ul></div>`;
+}
+/* lista do que está sendo contado em um limite */
+function limView(kind,key){
+  const k=S.cur,x=(kind==='credit'?creditLimits():mesadaLimits()).find(x=>kind==='credit'?credKey(x.l)===key:x.l.key===key);if(!x)return;
+  const l=x.l,u=limitUse(l,k),items=limitItems(l,k).filter(e=>amt(e)>0).sort((a,b)=>amt(b)-amt(a));
+  const card=kind==='credit',und=card&&key==='geral'?items.filter(e=>ownerOf(e)==='Indefinido'):[];
+  const tag=e=>card&&(key==='geral'||ownerOf(e)===WORK)?`<small>${esc(ownerOf(e))}</small>`:'';
+  const li=(e,pick)=>`<li><span class="lvd">${esc(e.desc||'Sem descrição')}${pick?'':tag(e)}</span><span class="lvv"><b>${brl(amt(e))}</b>${pick?` <button type="button" data-act="edit" data-id="${esc(e.id)}">Escolher</button>`:''}</span></li>`;
+  const def=items.filter(e=>!und.includes(e));
+  openDlg('Gastos de '+mLabel(k),`
+    <p class="lvt">${limTitle(l)}</p>
+    <div class="tot3"><div><span>Gasto</span><b>${brl(u.used)}</b></div><div><span>Limite</span><b>${u.set?brl(u.v):'—'}</b></div><div><span>${u.set&&u.left<0?'Passou':'Disponível'}</span><b>${u.set?brl(Math.abs(u.left)):'—'}</b></div></div>
+    ${und.length?`<p class="nmsec">Falta dizer de quem é</p><p class="mute" style="font-size:13px">Estes gastos só entram no total. Toque em "Escolher" e preencha o campo "De quem é".</p><ul class="plain uses">${und.map(e=>li(e,true)).join('')}</ul>`:''}
+    ${def.length||!und.length?`<p class="nmsec">Descrição dos gastos</p>`:''}
+    ${def.length?`<ul class="plain uses">${def.map(e=>li(e)).join('')}</ul>`:und.length?'':'<p class="mute">Nenhum gasto neste mês.</p>'}`,
+  ()=>{},{save:'Fechar',noCancel:true});
 }
 function limTile({l,i,key},k,home){
   const u=limitUse(l,k),t=u.set?tone(u.pct):'';
   let extra='';
   if(!home&&l.kind==='credit'&&credKey(l)==='geral'){
     const items=limitItems(l,k);
-    const o=owners().map(p=>({p,v:sum(items.filter(e=>ownerOf(e)===p))})).filter(x=>x.v>0);
-    if(o.length)extra+=`<small>${o.map(x=>esc(ownerLabel(x.p))+' '+brl(x.v)).join(' · ')}</small>`;
+    extra+=cardLines(items);
     const subs=limits().filter(x=>x.kind==='credit'&&credKey(x)!=='geral'&&+x.value>0);
     if(subs.length&&u.set){const s=subs.reduce((a,x)=>a+(+x.value||0),0);extra+=`<small>Limites de casal, ${esc(people().join(' e '))} somam ${brl(s)}${Math.abs(s-l.value)>.005?(s>l.value?' (passa do geral)':' (sobra '+brl(l.value-s)+')'):''}</small>`}
   }
-  if(!home&&l.kind==='cat'&&l.key==='Lazer'&&lazerOf(k)>0)extra+='<small>10% dos salários, informado nas entradas do mês</small>';
-  const btns=home?'':`<div class="tb">${i!=null?`<button class="pri" data-act="limitset" data-i="${i}">Definir limite</button><button class="ghost" data-act="limitedit" data-i="${i}">Editar</button>`:`<button class="pri" data-act="limitcreate" data-kind="${esc(l.kind)}" data-key="${esc(key)}">Definir limite</button>`}</div>`;
-  return`<div class="tile ${t} ${u.set?'':'na'}" ${home?'data-act="golim"':''}>
-    <h3>${esc(limName(l))}</h3>
+  const go=`data-kind="${esc(l.kind)}" data-key="${esc(l.kind==='credit'?credKey(l):l.key)}"`;
+  const btns=home?'':`<div class="tb">${i!=null?`<button class="pri" data-act="limitset" data-i="${i}">Definir limite</button><button class="ghost" data-act="limitedit" data-i="${i}">Editar</button>`:`<button class="pri" data-act="limitcreate" data-kind="${esc(l.kind)}" data-key="${esc(key)}">Definir limite</button>`}<button class="lv" data-act="limview" ${go}>Ver gastos</button></div>`;
+  return`<div class="tile ${t} ${l.kind==='credit'&&credKey(l)==='geral'?'wide':''} ${u.set?'':'na'}" ${home?'data-act="golim"':'data-act="limview" '+go}>
+    <h3>${limTitle(l)}</h3>
     <div class="n tone-n" ${N(u.used)}>${brl(u.used)}</div>
     <small>${u.set?(u.left<0?'já gasto · passou do limite':'já gasto'):'já gasto · sem limite definido'}</small>
     <div class="bar tone"><i style="width:${u.set?pctW(u.pct):'0%'}"></i></div>
@@ -1699,7 +1745,7 @@ function vMes(){
     </div>
     <div class="panel">
       <h2>Limites do mês</h2>
-      <div class="tiles home">${[...creditLimits(),...otherLimits(k)].map(x=>limTile(x,k,true)).join('')}</div>
+      <div class="tiles home">${[...creditLimits(),...mesadaLimits()].map(x=>limTile(x,k,true)).join('')}</div>
       <p style="margin-top:12px"><a href="#limites">Definir limites e ver caixinhas</a></p>
     </div>
   </div>`;
@@ -1758,8 +1804,8 @@ function vLim(){
     <div class="tiles">${creditLimits().map(x=>limTile(x,k)).join('')}</div>
   </section>
   <section class="panel blk">
-    <div class="subhd"><h3>Limites por categoria</h3><button class="sm pri" data-act="limitnewcat">+ Limite de categoria</button></div>
-    <div class="tiles">${otherLimits(k).map(x=>limTile(x,k)).join('')||'<p class="mute">Nenhum ainda. Ex.: Lazer, Mesada Diogo.</p>'}</div>
+    <div class="subhd"><h3>Mesadas</h3></div>
+    <div class="tiles">${mesadaLimits().map(x=>limTile(x,k)).join('')||'<p class="mute">Nenhuma categoria de mesada.</p>'}</div>
   </section>
   <section class="panel blk">
     <div class="subhd"><h3>Caixinhas</h3><button class="sm pri" data-act="boxnew">+ Nova caixinha</button></div>
@@ -1878,7 +1924,7 @@ function reportBlocks(k){
   const byOwner=by(ownerOf),byMethod=by(e=>e.method||'—');
   const sumSt=s=>sum(st.ex.filter(e=>(e.status||'Não pago')===s));
   const pend=st.ex.filter(e=>e.status==='Não pago'||e.status==='Indefinido'||!e.status).sort(sortExp);
-  const lims=[...creditLimits(),...otherLimits(k)].map(x=>({l:x.l,u:limitUse(x.l,k)})).filter(x=>x.u.set);
+  const lims=[...creditLimits(),...mesadaLimits()].map(x=>({l:x.l,u:limitUse(x.l,k)})).filter(x=>x.u.set);
   const boxes=boxesOf(k).map(b=>({b,f:boxFunds(b)})).filter(x=>x.f.total>0||x.f.used>0);
   const debts=Object.values(S.debts).map(d=>({d,...debtInfo(d)}));
   const inc=m.inc,ins=insOf(m);
@@ -2082,7 +2128,7 @@ document.addEventListener('click',ev=>{
   else if(act==='limitset')limitDlg(+i,true);
   else if(act==='limitedit')limitDlg(+i);
   else if(act==='limitnew')limitDlg(null);
-  else if(act==='limitnewcat')limitDlg(null,false,{kind:'cat',key:cats().find(c=>c==='Lazer')||cats()[0]});
+  else if(act==='limview')limView(b.dataset.kind,b.dataset.key);
   else if(act==='limitcreate'){const kind=b.dataset.kind||'credit',key=b.dataset.key;limitDlg(null,true,{kind,key,name:kind==='credit'?credName(key):key})}
   else if(act==='boxview')boxView(id);
   else if(act==='golim')location.hash='#limites';
