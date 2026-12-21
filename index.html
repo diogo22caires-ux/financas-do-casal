@@ -177,6 +177,7 @@ section.v>.wrap{display:grid;gap:20px}
 .tot3 span{display:block;font-size:13px;color:var(--mute)}
 .tot3 b{font-size:17px;white-space:nowrap}
 ul.plain{list-style:none;margin:0;padding:0}
+@media(max-width:560px){.tot3.two{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 .todo li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
 .todo small{display:block;color:var(--mute);font-size:13px}
 .lim{display:grid;gap:4px;padding:10px 0;border-top:1px solid var(--line)}
@@ -749,6 +750,9 @@ const assignedTo=id=>Object.entries(S.exps).filter(([,e])=>e.box===id&&e.status=
 const movesOf=e=>(e.moves||[]).reduce((s,m)=>s+(+m.v||0),0);
 const boxName=id=>(S.exps[id]||{}).desc||'caixinha';
 function boxFunds(b){const own=+b.value||0,asg=assignedTo(b.id).reduce((s,e)=>s+(+e.value||0),0),mv=movesOf(b);return{own,asg,mv,total:own+asg+mv,used:usedOf(b)}}
+/* caixinha 100% usada: as saídas que estão nela passam a valer como Pago; se voltar a ter saldo, voltam a ser Caixinha */
+const boxDone=id=>{const b=S.exps[id];if(!b)return false;const f=boxFunds({...b,id});return f.total>.004&&f.used>=f.total-.005};
+const stOf=e=>e.status==='Caixinha'&&e.box&&boxDone(e.box)?'Pago':(e.status||'Não pago');
 /* a caixinha é só controle do dinheiro: quem conta como gasto são as saídas, inclusive as que mandam dinheiro para ela */
 const amt=e=>isBox(e)?0:(+e.value||0);
 const sum=a=>a.reduce((s,e)=>s+amt(e),0);
@@ -801,8 +805,8 @@ function seriesList(){
   }
   return[...m.values()].map(s=>{
     const last=s.items.reduce((a,b)=>b.a>a.a?b:a),val=+last.value||0,minA=Math.min(...s.items.map(i=>i.a));
-    const paidApp=s.items.filter(i=>i.status==='Pago').reduce((t,i)=>t+(+i.value||0),0);
-    return{...s,val,minA,total:val*s.n,paid:(minA-1)*val+paidApp,paidCount:(minA-1)+s.items.filter(i=>i.status==='Pago').length};
+    const paidApp=s.items.filter(i=>stOf(i)==='Pago').reduce((t,i)=>t+(+i.value||0),0);
+    return{...s,val,minA,total:val*s.n,paid:(minA-1)*val+paidApp,paidCount:(minA-1)+s.items.filter(i=>stOf(i)==='Pago').length};
   }).sort((a,b)=>fold(a.desc).localeCompare(fold(b.desc)));
 }
 const seriesOf=key=>seriesList().find(s=>s.key===key);
@@ -942,7 +946,9 @@ function logChange(path,old,nw){
   for(const x of describe(path,old,nw))addLog(x.text,month,x.area);
 }
 
+let lastToast='';
 function toast(msg,undo){
+  lastToast=msg;
   const t=$('#toast');
   t.innerHTML=`<span>${esc(msg)}</span>${undo?'<button type="button" id="undo">Desfazer</button>':''}`;
   t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),6000);
@@ -1023,7 +1029,7 @@ function openDlg(title,body,onSave,opt={}){
   f.innerHTML=`<h2 tabindex="-1" autofocus>${esc(title)}</h2>${body}<div class="acts">${opt.del?`<button type="button" class="ghost danger" id="dDel">${esc(opt.del)}</button>`:''}<span></span>${opt.noCancel?'':'<button type="button" id="dCancel">Cancelar</button>'}<button class="pri" id="dOk">${esc(opt.save||'Salvar')}</button></div>`;
   if($('#dCancel'))$('#dCancel').onclick=closeDlg;
   if(opt.del)$('#dDel').onclick=()=>{closeDlg();opt.onDel()};
-  f.onsubmit=async ev=>{ev.preventDefault();const r=await onSave(new FormData(f));if(r!==false)closeDlg()};
+  f.onsubmit=async ev=>{ev.preventDefault();lastToast='';const r=await onSave(new FormData(f));if(r!==false)closeDlg();else if(lastToast)dlgWarn(lastToast)};
   f.querySelectorAll('select').forEach(s=>enhance(s,true));
   moneyAll(f);
   d.showModal();
@@ -1034,6 +1040,8 @@ const PH='<option value="" data-ph selected>Escolha…</option>';
 const opts=(list,sel,ph)=>(ph&&!list.includes(sel)?PH:'')+list.map(x=>`<option ${x===sel?'selected':''}>${esc(x)}</option>`).join('');
 const mOpts=(sel,ph)=>(ph&&!methods().some(m=>m.name===sel)?PH:'')+methods().map(m=>`<option ${m.name===sel?'selected':''}>${esc(m.name)}</option>`).join('');
 const boxOpts=(k,sel,skip)=>{const b=boxesOf(k).filter(x=>x.id!==skip);return b.length?(b.some(x=>x.id===sel)?'':PH)+b.map(x=>`<option value="${esc(x.id)}" ${x.id===sel?'selected':''}>${esc(x.desc)}</option>`).join(''):'<option value="" data-ph selected>Nenhuma caixinha criada</option>'};
+/* aviso dentro da janela (o aviso de baixo fica atrás dela) */
+function dlgWarn(t){const f=$('#dform');let p=f.querySelector('.missmsg');if(!p){p=document.createElement('p');p.className='missmsg';p.setAttribute('role','alert');f.querySelector('.acts').before(p)}p.textContent=t;p.scrollIntoView({block:'nearest'});$('#toast').classList.remove('on')}
 /* marca os campos que faltam; devolve a lista de nomes */
 function missing(fields){
   const miss=[];
@@ -1074,8 +1082,8 @@ function expDlg(id,preset,onDone){
       </div>
     </div>
     <div class="g2">
-      <label>Situação<select id="f-st" name="status">${opts(sts,base.status,true)}</select></label>
-      <label id="f-bxl" ${base.status==='Caixinha'?'':'hidden'}>Qual caixinha<select id="f-bx" name="box">${boxOpts(base.month||S.cur,base.box)}<option value="__nova">+ Criar caixinha nova</option></select></label>
+      <label>Situação<select id="f-st" name="status">${opts(sts,base.status&&stOf(base),true)}</select></label>
+      <label id="f-bxl" ${base.status&&stOf(base)==='Caixinha'?'':'hidden'}>Qual caixinha<select id="f-bx" name="box">${boxOpts(base.month||S.cur,base.box)}<option value="__nova">+ Criar caixinha nova</option></select></label>
       <label id="f-bnl" hidden>Nome da caixinha nova<input id="f-bn" autocomplete="off" placeholder="Ex.: Presentes"></label>
     </div>
     <p class="mute" id="f-by" style="font-size:13px">Todos os campos são obrigatórios. "Até cancelar", caixinhas e parcelas não terminadas aparecem sozinhas na hora de começar o próximo mês.</p>`;
@@ -1087,9 +1095,11 @@ function expDlg(id,preset,onDone){
     if(status==='Caixinha')req.push(nova?[$('#f-bn'),'nome da caixinha nova']:[$('#f-bx'),'qual caixinha']);
     if(missing(req))return false;
     if(nova&&boxTaken(base.month||S.cur,$('#f-bn').value))return false;
+    const inBox=status==='Pago'&&base.status==='Caixinha'&&base.box&&S.exps[base.box];
+    if(inBox&&!boxDone(base.box)){toast(stillBox(base));return false}
     const parc=ptype==='Parcelado'?`${Math.max(1,+fd.get('pa')||1)}/${Math.max(1,+fd.get('pt')||1)}`:ptype;
     const e={...base,month:base.month||S.cur,desc:String(fd.get('desc')).trim(),value:num(fd.get('value')),cat:fd.get('cat'),parc,method:fd.get('method'),owner:fd.get('owner'),status,uses:[...(base.uses||[])],ts:base.ts||Date.now()};
-    if(status==='Caixinha')e.box=nova?newBox($('#f-bn').value,e):fd.get('box');else delete e.box;
+    if(status==='Caixinha')e.box=nova?newBox($('#f-bn').value,e):fd.get('box');else if(inBox){e.status='Caixinha';e.box=base.box}else delete e.box;
     if(!id&&S.me?.id){e.by=S.me.id;e.byName=S.me.name||''}
     const lzL=lazerExp(e.month),lzOn=isLzExp(e)&&(!lzL||lzL.id===id);
     if(lzOn)e.lz=true;else delete e.lz;
@@ -1138,19 +1148,21 @@ function newBoxDlg(id){
   $('#nb-n').focus();
 }
 function setStatus(id,st,box){const e=S.exps[id];if(!e)return;const n={...e,status:st};if(st==='Caixinha'&&box)n.box=box;else delete n.box;put('expenses/'+id,n)}
+const stChip=e=>{const s=stOf(e);return`<button class="chip ${stClass(s)}" data-act="status" data-id="${esc(e.id)}" aria-haspopup="listbox" aria-expanded="false" aria-label="Situação: ${esc(s)}. Toque para trocar"><span>${esc(s)}</span><i class="chev"></i></button>`};
+const stillBox=e=>'Esta saída está na caixinha '+q(boxName(e.box))+' e vira Pago sozinha quando a caixinha for toda usada. Para tirar da caixinha, escolha Não pago.';
 function statusMenu(b,id){
   const e=S.exps[id];if(!e)return;
-  const bx=boxesOf(e.month).filter(x=>x.id!==id);
-  const lvl1=[{head:'Situação'},{label:'Não pago',v:'Não pago',sel:e.status==='Não pago'},{label:'Pago',v:'Pago',sel:e.status==='Pago'},{label:'Caixinha ›',v:'Caixinha',sel:e.status==='Caixinha'},...(e.status==='Indefinido'?[{label:'Indefinido',v:'Indefinido',sel:true}]:[])];
+  const bx=boxesOf(e.month).filter(x=>x.id!==id),cur=stOf(e);
+  const lvl1=[{head:'Situação'},{label:'Não pago',v:'Não pago',sel:cur==='Não pago'},{label:'Pago',v:'Pago',sel:cur==='Pago'},{label:'Caixinha ›',v:'Caixinha',sel:cur==='Caixinha'},...(e.status==='Indefinido'?[{label:'Indefinido',v:'Indefinido',sel:true}]:[])];
   popMenu(b,lvl1,x=>{
     if(x.back)return lvl1;
     if(x.v==='Caixinha'){return[{head:'Para qual caixinha?'},...bx.map(c=>({label:c.desc,box:c.id,sel:e.box===c.id})),{label:'+ Criar caixinha nova',nova:true},{label:'‹ Voltar',back:true}]}
     if(x.nova){setTimeout(()=>newBoxDlg(id),0);return}
     if(x.box){setStatus(id,'Caixinha',x.box);return}
-    if(x.v&&x.v!=='Indefinido'&&x.v!==e.status)setStatus(id,x.v);
+    if(x.v==='Pago'&&cur==='Caixinha'&&S.exps[e.box]){toast(stillBox(e));return}
+    if(x.v&&x.v!=='Indefinido'&&x.v!==cur)setStatus(id,x.v);
   });
 }
-function markPaid(id){setStatus(id,'Pago')}
 
 /* ---------- entradas do mês ---------- */
 /* edit=true: os campos já vêm com os valores de hoje, prontos para mudar ou apagar (vazio = R$ 0,00) */
@@ -1331,13 +1343,24 @@ function boxDlg(id){
     </div>
     <p class="mute" style="font-size:13px">A caixinha não vira uma saída nem conta como gasto: ela só guarda e controla o dinheiro. Para separar dinheiro do mês, marque uma saída como "Caixinha" no menu Saídas. O valor próprio é opcional e não diminui a sobra.</p>`,
   fd=>{put('expenses/'+(id||uid()),{...e,month:e.month||S.cur,desc:String(fd.get('desc')).trim(),value:num(fd.get('value')),cat:fd.get('cat'),method:fd.get('method'),owner:fd.get('owner'),status:'Caixinha',parc:'Até cancelar',uses:[...(e.uses||[])],ts:e.ts||Date.now()})},
-  id?{del:'Apagar caixinha',onDel:()=>{
-    const linked=assignedTo(id);logMute++;
-    for(const a of linked){const{id:aid,...r}=a;delete r.box;put('expenses/'+aid,{...r,status:'Indefinido'})}
+  id?{del:'Excluir caixinha',onDel:()=>delBox(id)}:{});
+}
+function delBox(id){
+  const e=S.exps[id];if(!e)return;
+  const linked=assignedTo(id),done=boxDone(id),nu=(e.uses||[]).length,st=done?'Pago':'Indefinido';
+  openDlg('Excluir a caixinha '+q(e.desc)+'?',`<p>${nu?`${nu>1?`Os ${nu} gastos registrados`:'O gasto registrado'} nela também ${nu>1?'somem':'some'}. `:''}${linked.length?`${linked.length>1?'As saídas':'A saída'} ${esc(linked.map(x=>q(x.desc)).join(', '))} ${linked.length>1?'continuam':'continua'} no menu Saídas, com a situação ${st}. `:''}Isso não pode ser desfeito.</p>`,()=>{
+    logMute++;
+    for(const a of linked){const{id:aid,...r}=a;delete r.box;put('expenses/'+aid,{...r,status:st})}
     remove('expenses/'+id);logMute--;
-    addLog('Apagou a caixinha '+q(e.desc)+(linked.length?'. As saídas ligadas a ela ficaram com situação Indefinido: '+linked.map(x=>q(x.desc)).join(', '):'')+'.',e.month,'Limites e caixinhas › Caixinhas › '+e.desc);
-    toast(linked.length?'Caixinha apagada. As saídas ligadas a ela ficaram como Indefinido.':'Caixinha apagada.');
-  }}:{});
+    addLog('Excluiu a caixinha '+q(e.desc)+(linked.length?'. As saídas ligadas a ela ficaram com situação '+st+': '+linked.map(x=>q(x.desc)).join(', '):'')+'.',e.month,'Limites e caixinhas › Caixinhas › '+e.desc);
+    toast('Caixinha excluída.');
+  },{save:'Excluir'});
+}
+function boxTurn(id,was){
+  const now=boxDone(id),l=assignedTo(id);if(now===was||!l.length)return'';
+  const b=S.exps[id],n=l.map(x=>q(x.desc)).join(', ');
+  addLog(now?'A caixinha '+q(b.desc)+' foi toda usada. Passou para Pago: '+n+'.':'A caixinha '+q(b.desc)+' voltou a ter saldo. Voltou para Caixinha: '+n+'.',b.month,'Saídas › Situação');
+  return now?(l.length>1?'Caixinha toda usada. As '+l.length+' saídas dela foram marcadas como Pago.':'Caixinha toda usada. A saída '+n+' foi marcada como Pago.'):'';
 }
 function useDlg(id){
   const e=S.exps[id];if(!e)return;
@@ -1345,9 +1368,9 @@ function useDlg(id){
     <label>O que foi<input id="u-d" name="d" placeholder="Ex.: Compra da semana" autocomplete="off"></label>
     <div class="g2"><label>Valor (R$)<input id="u-v" name="v" inputmode="decimal" required placeholder="R$ 0,00"></label>
     <label>Data<input id="u-dt" name="dt" type="date" value="${todayISO()}"></label></div>`,
-  fd=>{put('expenses/'+id,{...e,uses:[...(e.uses||[]),{d:fd.get('dt')||todayISO(),desc:String(fd.get('d')).trim(),v:num(fd.get('v')),by:S.me?.id||null}]})});
+  fd=>{const was=boxDone(id);put('expenses/'+id,{...e,uses:[...(e.uses||[]),{d:fd.get('dt')||todayISO(),desc:String(fd.get('d')).trim(),v:num(fd.get('v')),by:S.me?.id||null}]});const m=boxTurn(id,was);if(m)toast(m)});
 }
-function delUse(id,i){const e=S.exps[id];if(!e)return;const u=[...(e.uses||[])];u.splice(i,1);put('expenses/'+id,{...e,uses:u});toast('Gasto removido.',()=>put('expenses/'+id,e))}
+function delUse(id,i){const e=S.exps[id];if(!e)return;const u=[...(e.uses||[])];u.splice(i,1);const was=boxDone(id);put('expenses/'+id,{...e,uses:u});boxTurn(id,was);toast('Gasto removido.',()=>put('expenses/'+id,e))}
 function moveDlg(id){
   const b=S.exps[id];if(!b)return;
   const others=boxesOf(b.month).filter(x=>x.id!==id);
@@ -1678,15 +1701,15 @@ function limTile({l,i,key},k,home){
     <small>${u.set?(u.left<0?'Passou <b>'+brl(-u.left)+'</b> do limite de '+brl(u.v):'Ainda pode utilizar <b>'+brl(u.left)+'</b> de '+brl(u.v)):'Defina um limite para acompanhar'}</small>${extra}${btns}</div>`;
 }
 function boxTile(e,home){
-  const f=boxFunds(e),v=f.total,used=f.used,left=v-used,p=v?used/v:(used>0?1:0),t=tone(p);
+  const f=boxFunds(e),v=f.total,used=f.used,left=v-used,p=v>0?used/v:(used>0||v<0?1:0),none=v===0&&used===0,t=none?'na':tone(p);
   const nAsg=assignedTo(e.id).length;
   return`<div class="tile ${t}" ${home?'data-act="golim"':''}>
     <h3><i class="dot" style="background:${catColor(e.cat)};margin:0"></i>${esc(e.desc||'Caixinha')}</h3>
-    <div class="n tone-n" ${N(used)}>${brl(used)}</div>
-    <small>${v===0&&used===0?'vazia neste mês':left<0?'já gasto · acima do guardado':'já gasto'} · ${esc(ownerOf(e))}</small>
-    <div class="bar tone"><i style="width:${pctW(p)}"></i></div>
-    <small>${v===0&&used===0?'Nada guardado ainda':left<0?'Passou <b>'+brl(-left)+'</b> do guardado de '+brl(v):'Ainda pode utilizar <b>'+brl(left)+'</b> de '+brl(v)}${nAsg?' · '+nAsg+' saída'+(nAsg>1?'s':''):''}</small>
-    ${home?'':`<div class="tb"><button class="pri" data-act="use" data-id="${esc(e.id)}">Utilizar</button><button class="ghost" data-act="boxview" data-id="${esc(e.id)}">Detalhes</button></div>`}</div>`;
+    <div class="n tone-n" ${N(left,'left')}>${leftTxt(left)}</div>
+    <small>${none?'vazia neste mês':left<-.004?'gastou mais do que tinha':left<.005?'toda usada':'ainda tem na caixinha'} · ${esc(ownerOf(e))}</small>
+    <div class="bar tone"><i style="width:${none?'0%':pctW(Math.max(0,1-p))}"></i></div>
+    <small>${none?'Nada guardado ainda':'Já gasto <b>'+brl(used)+'</b> de '+brl(v)}${nAsg?' · '+nAsg+' saída'+(nAsg>1?'s':''):''}</small>
+    ${home?'':`<div class="tb"><button class="pri" data-act="use" data-id="${esc(e.id)}">Utilizar</button><button class="ghost" data-act="boxview" data-id="${esc(e.id)}">Detalhes</button><button class="ghost" data-act="box" data-id="${esc(e.id)}">Editar</button></div>`}</div>`;
 }
 function debtTile(d){
   const{total,paid,s}=debtInfo(d),p=total?Math.min(1,paid/total):0,left=Math.max(0,total-paid),t=debtTone(p,s);
@@ -1722,7 +1745,7 @@ function vMes(){
   if(!k){paint(el,`<div class="empty panel"><h2>Vamos começar o primeiro mês</h2><p>Informe os salários, a renda extra e quanto vão investir. Depois é só ir lançando as saídas. Nos próximos meses, o botão "Novo mês" copia tudo que se repete.</p><button class="pri" data-act="start">Começar ${esc(mLabel(todayKey()))}</button></div>`);return}
   const st=stats(k);
   const parts=st.byCat.filter(x=>x.v>0).sort((a,b)=>b.v-a.v).map(x=>({...x,col:catColor(x.c)}));
-  const paid=sum(st.ex.filter(e=>e.status==='Pago')),box=sum(st.ex.filter(e=>e.status==='Caixinha'));
+  const paid=sum(st.ex.filter(e=>stOf(e)==='Pago')),box=sum(st.ex.filter(e=>stOf(e)==='Caixinha'));
   const open=st.ex.filter(e=>e.status==='Não pago'||e.status==='Indefinido').sort(sortExp);
   const base=Math.max(st.ent,st.gastos+st.inv,1),sobra=Math.max(0,st.saldo);
   const byOwner=ownersAll().map(p=>({p,v:sum(st.ex.filter(e=>ownerOf(e)===p))})).filter(x=>x.p==='Casal'||people().includes(x.p)||x.v>0);
@@ -1757,10 +1780,10 @@ function vMes(){
   </div>
   <div class="row2">
     <div class="panel">
-      <h2>Contas do mês</h2>
+      <h2>Saídas que ainda faltam pagar</h2>
       <div class="tot3"><div><span>Pago</span><b ${N(paid)}>${brl(paid)}</b></div><div><span>A pagar</span><b style="color:var(--neg)" ${N(sum(open))}>${brl(sum(open))}</b></div><div><span>Em caixinhas</span><b ${N(box)}>${brl(box)}</b></div></div>
-      <div class="tot3" style="--n:${byOwner.length}">${byOwner.map(x=>`<div><span>${esc(ownerLabel(x.p))}</span><b ${N(x.v)}>${brl(x.v)}</b></div>`).join('')}</div>
-      ${open.length?`<ul class="plain todo">${open.map(e=>`<li><div>${esc(e.desc||'Sem descrição')}<small>${esc(e.cat)} · ${esc(ownerOf(e))} · ${brl(e.value)}${e.status==='Indefinido'?' · Indefinido':''}</small></div><button data-act="paid" data-id="${esc(e.id)}">Marcar pago</button></li>`).join('')}</ul>`:'<p class="mute">Tudo pago por aqui.</p>'}
+      <div class="tot3${byOwner.length>3?' two':''}" style="--n:${byOwner.length}">${byOwner.map(x=>`<div><span>${esc(ownerLabel(x.p))}</span><b ${N(x.v)}>${brl(x.v)}</b></div>`).join('')}</div>
+      ${open.length?`<ul class="plain todo">${open.map(e=>`<li><div>${esc(e.desc||'Sem descrição')}<small>${esc(e.cat)} · ${esc(ownerOf(e))} · ${brl(e.value)}</small></div>${stChip(e)}</li>`).join('')}</ul>`:'<p class="mute">Tudo pago por aqui.</p>'}
     </div>
     <div class="panel">
       <h2>Limites do mês</h2>
@@ -1790,11 +1813,11 @@ function vLanc(){
   $('#fbtn').classList.toggle('on',!!f.kind);$('#fclr').hidden=!f.kind;
   if(!k){paint(el,dataReady?'<p class="mute">Crie um mês para começar a lançar.</p>':loadingHTML);return}
   const qq=fold($('#q').value.trim());
-  const match=e=>!f.kind||(f.kind==='cat'?e.cat===f.val:f.kind==='owner'?ownerOf(e)===f.val:f.kind==='method'?e.method===f.val:(e.status||'Não pago')===f.val);
+  const match=e=>!f.kind||(f.kind==='cat'?e.cat===f.val:f.kind==='owner'?ownerOf(e)===f.val:f.kind==='method'?e.method===f.val:stOf(e)===f.val);
   const ex=expsOf(k).filter(e=>!isBox(e)&&match(e)&&(!qq||fold(e.desc).includes(qq))).sort(sortExp);
   const groups=cats().map(c=>({c,items:ex.filter(e=>e.cat===c)})).filter(g=>g.items.length);
   const all=!!(qq||f.kind);
-  const li=e=>`<li><button class="erow" data-act="edit" data-id="${esc(e.id)}">${esc(e.desc||'Sem descrição')}<small>${esc(parcTxt(e.parc))} · ${esc(e.method||'—')} · ${esc(ownerOf(e))}${e.status==='Caixinha'&&e.box?' · caixinha '+esc(boxName(e.box)):''}</small></button><div class="eright"><b>${brl(amt(e))}</b><button class="chip ${stClass(e.status)}" data-act="status" data-id="${esc(e.id)}" aria-haspopup="listbox" aria-expanded="false" aria-label="Situação: ${esc(e.status||'Não pago')}. Toque para trocar"><span>${esc(e.status||'Não pago')}</span><i class="chev"></i></button></div></li>`;
+  const li=e=>`<li><button class="erow" data-act="edit" data-id="${esc(e.id)}">${esc(e.desc||'Sem descrição')}<small>${esc(parcTxt(e.parc))} · ${esc(e.method||'—')} · ${esc(ownerOf(e))}${e.status==='Caixinha'&&e.box?' · caixinha '+esc(boxName(e.box))+(boxDone(e.box)?' (toda usada)':''):''}</small></button><div class="eright"><b>${brl(amt(e))}</b>${stChip(e)}</div></li>`;
   paint(el,`<p class="mute" style="margin-bottom:12px">${ex.length} saídas · ${brl(sum(ex))} · toque numa categoria para ver as saídas</p>`+(groups.length?`<div class="grid-g">${groups.map(g=>{const col=sheetColor(g.c),open=all||S.open.has(g.c);return`
     <div class="grp ${open?'open':''}" data-cat="${esc(g.c)}"><h3 data-act="grp" style="background:${col};color:${inkOn(col)}" aria-expanded="${open}"><span class="gn">${esc(g.c)} <small>${g.items.length} ${g.items.length>1?'saídas':'saída'}</small></span><b>${brl(sum(g.items))}</b><button type="button" class="gchev" data-act="grpx" aria-label="${open?'Recolher':'Abrir'} ${esc(g.c)}"><i class="chev"></i></button></h3>
     <div class="gbody"><div class="gin"><ul class="plain">${g.items.map(li).join('')}</ul><div class="gadd"><button type="button" class="sm" data-act="addcat" data-c="${esc(g.c)}">+ Saída em ${esc(g.c)}</button></div></div></div></div>`}).join('')}</div>`:'<div class="empty panel"><p>Nenhuma saída encontrada.</p><button class="pri" data-act="add">+ Saída</button></div>'));
@@ -1940,7 +1963,7 @@ function reportBlocks(k){
   const base=Math.max(st.ent,st.gastos+st.inv,1),sob=Math.max(0,st.saldo);
   const by=fn=>{const mp=new Map();for(const e of st.ex){const key=fn(e);mp.set(key,(mp.get(key)||0)+amt(e))}return[...mp].filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1])};
   const byOwner=by(ownerOf),byMethod=by(e=>e.method||'—');
-  const sumSt=s=>sum(st.ex.filter(e=>(e.status||'Não pago')===s));
+  const sumSt=s=>sum(st.ex.filter(e=>stOf(e)===s));
   const pend=st.ex.filter(e=>e.status==='Não pago'||e.status==='Indefinido'||!e.status).sort(sortExp);
   const lims=[...creditLimits(),...mesadaLimits()].map(x=>({l:x.l,u:limitUse(x.l,k)})).filter(x=>x.u.set);
   const boxes=boxesOf(k).map(b=>({b,f:boxFunds(b)})).filter(x=>x.f.total>0||x.f.used>0);
@@ -2000,7 +2023,7 @@ function reportBlocks(k){
   B.push({html:`<div class="rdiv"><span>Detalhamento das saídas por categoria</span></div>`,keepNext:true});
   for(const p of parts){
     const list=st.ex.filter(e=>e.cat===p.c&&amt(e)>0).sort(sortExp);
-    B.push({rows:list.map(e=>`<tr><td>${esc(e.desc)}</td><td>${esc(ownerOf(e))}</td><td>${esc(e.method||'—')}</td><td>${esc(parcTxt(e.parc))}</td><td><span class="rpl ${pillOf(e.status)}">${esc(isBox(e)?'Caixinha':e.status||'Não pago')}</span></td><td class="n">${brl(amt(e))}</td></tr>`),
+    B.push({rows:list.map(e=>`<tr><td>${esc(e.desc)}</td><td>${esc(ownerOf(e))}</td><td>${esc(e.method||'—')}</td><td>${esc(parcTxt(e.parc))}</td><td><span class="rpl ${pillOf(stOf(e))}">${esc(stOf(e))}</span></td><td class="n">${brl(amt(e))}</td></tr>`),
       wrap:(r,cont)=>`<section class="rs rcat" style="--cc:${p.col}"><h3><span><i style="background:${p.col}"></i>${esc(p.c)}${cont?' <small>(continuação)</small>':''}</span><b>${brl(p.v)}</b></h3><table class="rt"><colgroup><col style="width:25%"><col style="width:14%"><col style="width:23%"><col style="width:11%"><col style="width:12%"><col style="width:15%"></colgroup><thead><tr><th>Descrição</th><th>Responsável</th><th>Forma de pagamento</th><th>Repetição</th><th>Situação</th><th class="n">Valor</th></tr></thead><tbody>${r}</tbody></table></section>`});
   }
   return B;
@@ -2135,7 +2158,6 @@ document.addEventListener('click',ev=>{
   if(act==='edit')expDlg(id);
   else if(act==='add')expDlg();
   else if(act==='addcat')expDlg(null,{cat:c});
-  else if(act==='paid')markPaid(id);
   else if(act==='income')incomeDlg(S.cur,false);
   else if(act==='start')incomeDlg(todayKey(),true);
   else if(act==='use')useDlg(id);
