@@ -782,8 +782,12 @@ const credKey=l=>l.key&&l.key!=='geral'?l.key:'geral';
 /* Trabalho - Diogo também é gasto do Diogo no cartão */
 const workPerson=()=>people().find(p=>WORK.endsWith('- '+p));
 const isMesada=c=>/^mesada\b/i.test(c||'')||c===catNow('Mesada Diogo')||c===catNow('Mesada Jéssica');
+/* único cartão que conta em "Cartões de crédito" (acompanha se o nome mudar em Ajustes); quem define de qual pessoa é o gasto é o campo "De quem é" */
+const CARD='Cartão de crédito Jéssica Nubank';
+const cardNow=()=>cfg().card||CARD;
+const isCard=e=>fold(e.method).trim()===fold(cardNow()).trim();
 const inCard=(e,key)=>key==='geral'||ownerOf(e)===key||(ownerOf(e)===WORK&&key===workPerson());
-const limitItems=(l,k)=>expsOf(k).filter(e=>l.kind==='credit'?mType(e.method)==='credito'&&inCard(e,credKey(l)):l.kind==='method'?e.method===l.key:e.cat===l.key);
+const limitItems=(l,k)=>expsOf(k).filter(e=>l.kind==='credit'?isCard(e)&&inCard(e,credKey(l)):l.kind==='method'?e.method===l.key:e.cat===l.key);
 const lazerOf=k=>+(S.months[k]||{}).lazer||0;
 function limitUse(l,k){const used=sum(limitItems(l,k)),v=+l.value||0;return{used,left:v-used,pct:v?used/v:(used>0?1:0),set:v>0,v}}
 const credWho=key=>key==='geral'?'por todos':key==='Casal'?'pelo casal':'por '+key;
@@ -792,7 +796,7 @@ const credName=key=>credBase(key)+credWho(key);
 const whoCls=key=>key==='geral'?'w-all':key==='Casal'?'w-casal':'w-p'+Math.max(0,people().indexOf(key))%2;
 const limTitle=l=>l.kind==='credit'?`<span>${credBase(credKey(l))}<b class="who ${whoCls(credKey(l))}">${esc(credWho(credKey(l)))}</b></span>`:esc(l.name);
 const limName=l=>l.kind==='credit'?credName(credKey(l)):l.name;
-const limitDesc=l=>l.kind==='credit'?(credKey(l)==='geral'?'tudo que foi pago com cartão de crédito':credKey(l)==='Casal'?'os gastos do casal no cartão de crédito':'os gastos de '+l.key+' no cartão de crédito'+(l.key===workPerson()?', incluindo '+WORK:'')+' (não conta os do casal)'):l.kind==='method'?l.key:'a categoria '+l.key;
+const limitDesc=l=>l.kind==='credit'?(credKey(l)==='geral'?'tudo que foi pago com '+cardNow():credKey(l)==='Casal'?'os gastos do casal no cartão de crédito':'os gastos de '+l.key+' no cartão de crédito'+(l.key===workPerson()?', incluindo '+WORK:'')+' (não conta os do casal)'):l.kind==='method'?l.key:'a categoria '+l.key;
 
 /* parcelamentos (para ligar com dívidas) */
 function seriesList(){
@@ -1588,10 +1592,10 @@ function methodDlg(i){
   openDlg(i!=null?'Editar forma de pagamento':'Nova forma de pagamento',`
     <label>Nome<input id="m-n" name="name" value="${esc(m.name||'')}" required placeholder="Ex.: Cartão de crédito Diogo Inter" autocomplete="off"></label>
     <label>Tipo<select id="m-t" name="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${m.type===k?'selected':''}>${v}</option>`).join('')}</select></label>
-    <p class="mute" style="font-size:13px">Tudo do tipo Crédito entra no limite do cartão de crédito geral.</p>`,
+    <p class="mute" style="font-size:13px">No menu Limites e caixinhas, os cartões de crédito contam só as saídas pagas com ${esc(cardNow())}.</p>`,
   fd=>{
     const n={name:String(fd.get('name')).trim(),type:fd.get('type')};
-    const old=m.name;if(i!=null)ms[i]=n;else ms.push(n);putCfg({methods:ms});
+    const old=m.name;if(i!=null)ms[i]=n;else ms.push(n);putCfg({methods:ms,...(i!=null&&fold(old).trim()===fold(cardNow()).trim()?{card:n.name}:{})});
     if(i!=null&&old&&old!==n.name){for(const[id,e]of Object.entries(S.exps))if(e.method===old)put('expenses/'+id,{...e,method:n.name})}
   },i!=null?{del:'Remover',onDel:()=>{
     if(Object.values(S.exps).some(e=>e.method===m.name)){toast('Essa forma tem lançamentos. Renomeie em vez de remover.');return}
@@ -1841,7 +1845,7 @@ function vLim(){
   const html=`
   <div><h2 class="sec">Limites e caixinhas de ${esc(mLabel(k))}</h2><p class="lead">Verde: tranquilo. Amarelo: metade usada. Laranja: chegando perto. Vermelho: no limite ou acima.</p></div>
   <section class="panel blk">
-    <div class="subhd"><h3>Cartões de crédito</h3></div>
+    <div class="subhd"><h3>Cartões de crédito</h3></div><p class="mute" style="font-size:14px;margin-bottom:12px">Só entram as saídas pagas com <b>${esc(cardNow())}</b>. O campo "De quem é" da saída define em qual cartão ela aparece.</p>
     <div class="tiles">${creditLimits().map(x=>limTile(x,k)).join('')}</div>
   </section>
   <section class="panel blk">
