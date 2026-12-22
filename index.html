@@ -276,6 +276,11 @@ td.neg{color:var(--neg)}
 label.ckl,label.lfl{display:flex;flex-direction:row;gap:10px;align-items:center;font-size:14px;min-height:40px}
 label.ckl[hidden]{display:none}.ckl input,.lfl input{width:20px;height:20px;min-height:0;flex:none;margin:0}.lfl span{flex:1}
 #u-all{white-space:normal;height:auto}
+.usb{display:block;margin-top:6px}
+.pks{display:grid;gap:6px}.pks>p{margin:0;font-weight:600;font-size:14px}
+label.pk{display:flex;flex-direction:row;gap:10px;align-items:center;min-height:46px;padding:6px 12px;border:1px solid var(--line);border-radius:12px;background:var(--soft);font-size:14px;cursor:pointer}label.pk:has(input:checked){border-color:#7b5eea;box-shadow:inset 0 0 0 1px #7b5eea}
+.pk input{width:20px;height:20px;min-height:0;flex:none;margin:0;accent-color:#7b5eea}.pk span{flex:1}.pk b{white-space:nowrap}.pk b.ok{color:var(--grow)}.pks.miss label.pk{border-color:var(--neg)}
+.pkt{border-radius:12px;padding:10px 12px;background:var(--soft);font-size:14px;margin:0}.pkt[hidden]{display:none}
 .uover{border:1px solid var(--neg);border-radius:12px;padding:12px;font-size:14px}.uover p{margin:0 0 10px}
 .tag .tn{width:auto;display:inline-flex;align-items:center;gap:7px;color:var(--ink);font-size:14px;font-weight:500;border-radius:8px}.tag .tn span{opacity:.55;font-size:13px}
 .tag{display:inline-flex;align-items:center;gap:4px;padding:4px 4px 4px 12px;border-radius:999px;background:var(--soft);font-size:14px;min-height:38px}
@@ -765,7 +770,7 @@ function boxCalc(bid){
   const f=boxFunds({...b,id:bid}),asg=assignedTo(bid),left=r2(f.total-f.used),by={};let linked=0;
   for(const a of asg){
     const us=(b.uses||[]).filter(u=>u.src===a.id),l=us.reduce((s,u)=>s+(+u.v||0),0),v=+a.value||0;linked+=l;
-    by[a.id]={v,used:l,n:us.length,rest:us.some(u=>u.done)?0:Math.max(0,r2(v-l))};
+    const rw=us.some(u=>u.done)?0:Math.max(0,r2(v-l));by[a.id]={v,used:l,n:us.length,rest:rw,raw:rw};
   }
   const free=r2(f.used-linked),rows=Object.values(by);
   if(free>.004&&rows.length===1)rows[0].rest=Math.min(rows[0].rest,Math.max(0,left));
@@ -847,7 +852,7 @@ const seriesOf=key=>seriesList().find(s=>s.key===key);
 function debtInfo(d){
   if(d.link){const s=seriesOf(d.link);if(s)return{total:s.total,paid:s.paid,s}}
   const key=fold(d.key||d.name).trim();
-  const fromApp=key?Object.values(S.exps).filter(e=>fold(e.desc).includes(key)&&(e.status==='Pago'||e.status==='Caixinha')).reduce((s,e)=>s+(+e.value||0),0):0;
+  const fromApp=key?Object.keys(S.exps).map(expOf).filter(e=>fold(e.desc).includes(key)&&stOf(e)==='Pago').reduce((s,e)=>s+(+e.value||0),0):0;
   return{total:+d.total||0,paid:(+d.paidBefore||0)+fromApp};
 }
 
@@ -1416,50 +1421,86 @@ function addUses(id,list){
   for(const u of list){const e=S.exps[id],x={d:u.d||todayISO(),desc:u.desc||'',v:r2(u.v),by:S.me?.id||null};if(u.src)x.src=u.src;if(u.done)x.done=true;put('expenses/'+id,{...e,uses:[...(e.uses||[]),x]})}
   toast(boxTurn(id,was)||'Gasto registrado.');
 }
+/* lista de saídas para marcar (uma ou várias) */
+const pickList=(asg,by,rest,sel,extra)=>`<div class="pks" id="pks" role="group" aria-label="Para qual saída é este gasto"><p>Para qual saída é este gasto? <small class="mute">Pode marcar mais de uma.</small></p>${asg.map(a=>{const r=rest(a.id);return`<label class="pk"><input type="checkbox" name="s" value="${esc(a.id)}" ${sel.includes(a.id)?'checked':''}><span>${esc(a.desc||'Sem descrição')}</span><b class="${r>.005?'':'ok'}">${r>.005?brl(r):by[a.id].paid?'já paga':'sem saldo'}</b></label>`}).join('')}${extra||''}</div>`;
+const picked=()=>$$('#pks [name=s]:checked').map(x=>x.value).filter(x=>x!=='__outro');
+/* divide o valor entre as saídas marcadas: completa uma por vez; com "done", reparte entre todas */
+function splitUse(sel,v,rest,done){
+  const R=sel.map(rest),T=r2(R.reduce((s,x)=>s+x,0));let left=v,p;
+  if(v>=T-.005){p=R;left=r2(v-T)}
+  else if(done){p=R.map(x=>r2(v*x/T));const d=r2(v-p.reduce((s,x)=>s+x,0)),j=p.indexOf(Math.max(...p));p[j]=r2(p[j]+d);left=0}
+  else{p=R.map(x=>{const y=r2(Math.min(x,left));left=r2(left-y);return y});left=0}
+  return{T,over:left>.004?left:0,parts:sel.map((s,j)=>({src:s,v:p[j],rest:r2(R[j]-p[j])}))};
+}
+const listE=l=>l.length<2?l.join(''):l.slice(0,-1).join(', ')+' e '+l.at(-1);
 function useDlg(id,pre={}){
   const e=S.exps[id];if(!e)return;
-  const c=boxCalc(id),have=Math.max(0,c.left),sel=pre.src||(c.asg.length===1&&!c.by[c.asg[0].id].paid?c.asg[0].id:'');
-  const restOf=s=>c.by[s]?Math.min(c.by[s].rest,have):0;
+  const c=boxCalc(id),have=Math.max(0,c.left),one=c.asg.length===1&&!c.by[c.asg[0].id].paid;
+  const sel0=pre.srcs||(pre.src?[pre.src]:one&&!pre.outro?[c.asg[0].id]:[]);
+  const restOf=s=>c.by[s]?Math.min(c.by[s].rest,have):0,nm=s=>q((S.exps[s]||{}).desc);
   openDlg('Gasto em '+(e.desc||'caixinha'),`
     <p class="mute" style="font-size:14px">Esta caixinha tem <b>${brl(have)}</b> para usar.</p>
-    ${c.asg.length?`<label>Para qual saída é este gasto<select id="u-s" name="s">${sel?'':PH}${c.asg.map(a=>`<option value="${esc(a.id)}" ${a.id===sel?'selected':''}>${esc(a.desc||'Sem descrição')} · ${c.by[a.id].paid?'já paga':'resta '+brl(restOf(a.id))}</option>`).join('')}<option value="__outro" ${pre.outro?'selected':''}>Outro gasto (digitar o nome)</option></select></label>`:''}
+    ${c.asg.length?pickList(c.asg,c.by,restOf,sel0,`<label class="pk"><input type="checkbox" name="s" value="__outro" ${pre.outro?'checked':''}><span>Outro gasto (digitar o nome)</span></label>`):''}
     <label><span id="u-dl">O que foi</span><input id="u-d" name="d" value="${esc(pre.desc||'')}" placeholder="Ex.: Compra da semana" autocomplete="off"></label>
     <div class="g2"><label>Valor (R$)<input id="u-v" name="v" inputmode="decimal" value="${pre.v?fmtNum(pre.v):''}" placeholder="R$ 0,00"></label>
     <label>Data<input id="u-dt" name="dt" type="date" value="${esc(pre.d||todayISO())}"></label></div>
+    <p class="pkt" id="u-sum" aria-live="polite" hidden></p>
     <button type="button" class="sm" id="u-all" hidden></button>
     <label class="ckl" id="u-dnl" hidden><input type="checkbox" id="u-dn" ${pre.done?'checked':''}><span id="u-dnt"></span></label>
     <div class="uover" id="u-ov" role="alert" hidden><p id="u-ovt"></p><button type="button" class="pri" id="u-ova">Adicionar como saída</button></div>`,
   ()=>{
-    const s=src(),v=num($('#u-v').value);
-    const req=[];if($('#u-s'))req.push([$('#u-s'),'para qual saída']);if(!s)req.push([$('#u-d'),'o que foi']);req.push([$('#u-v'),'valor']);
-    if(missing(req))return false;
+    const s=picked(),v=num($('#u-v').value);
+    if(!check(s))return false;
+    if(blank($('#u-v').value)){missing([[$('#u-v'),'valor']]);return false}
     if(v<=0){toast('Informe um valor maior que zero.');return false}
     if(v-have>.005){upd();$('#u-ov').scrollIntoView({block:'nearest'});return false}
-    addUses(id,[{...base(),v,src:s,done:!!s&&!$('#u-dnl').hidden&&$('#u-dn').checked}]);
+    addUses(id,build(s,v,!$('#u-dnl').hidden&&$('#u-dn').checked));
   });
-  const raw=()=>$('#u-s')?$('#u-s').value:'__outro',src=()=>{const x=raw();return x&&x!=='__outro'?x:''};
+  const outro=()=>!$('#pks')||!!$('#pks [value=__outro]:checked');
   const base=()=>({d:$('#u-dt').value,desc:$('#u-d').value.trim()});
+  const check=s=>{
+    if(!s.length&&!outro()){$('#pks').classList.add('miss');dlgWarn('Marque para qual saída é este gasto.');$('#pks').scrollIntoView({block:'nearest'});return false}
+    return!(!s.length&&missing([[$('#u-d'),'o que foi']]));
+  };
+  const build=(s,v,done)=>{
+    if(!s.length)return[{...base(),v}];
+    const r=splitUse(s,v,restOf,done),l=r.parts.map(p=>({...base(),src:p.src,v:p.v,done:!!done}));l.at(-1).v=r2(l.at(-1).v+r.over);return l.filter(x=>x.v>.004);
+  };
+  let typed=!!pre.v;
   const upd=()=>{
-    const s=src(),v=num($('#u-v').value),rest=restOf(s),over=r2(v-have);
-    $('#u-dl').textContent=s?'O que foi (opcional)':'O que foi';
-    const all=$('#u-all');all.hidden=!s||over>.005||rest<=.005||Math.abs(v-rest)<.005;all.textContent='Usar todo o valor desta saída: '+brl(rest);
-    const part=!!s&&!c.by[s].paid&&v>0&&v<c.by[s].rest-.005&&over<=.005;$('#u-dnl').hidden=!part;
-    if(part)$('#u-dnt').textContent='Esta saída já está paga, mesmo sobrando '+brl(c.by[s].rest-v)+' dela na caixinha';
+    const s=picked(),v=num($('#u-v').value),over=r2(v-have),T=r2(s.reduce((a,x)=>a+restOf(x),0)),many=s.length>1;
+    $('#u-dl').textContent=s.length?'O que foi (opcional)':'O que foi';if(s.length)$('#u-d').classList.remove('miss');
+    const all=$('#u-all');all.hidden=!s.length||T<=.005||T-have>.005||over>.005||Math.abs(v-T)<.005;all.textContent=(many?'Usar todo o valor destas saídas: ':'Usar todo o valor desta saída: ')+brl(T);
+    const r=s.length&&v>0?splitUse(s,v,restOf,false):null,part=!!r&&over<=.005&&v<T-.005;
+    $('#u-dnl').hidden=!part;
+    if(part)$('#u-dnt').textContent=many?'Todas estas saídas já estão pagas, mesmo sobrando '+brl(T-v)+' delas na caixinha':'Esta saída já está paga, mesmo sobrando '+brl(T-v)+' dela na caixinha';
+    const sm=$('#u-sum');sm.hidden=!r||over>.005;
+    if(r){
+      const no=r.parts.filter(p=>p.rest>.005),dn=part&&$('#u-dn').checked;
+      sm.innerHTML=`${many?`Estas <b>${s.length} saídas</b> correspondem`:'Esta saída corresponde'} a <b>${brl(T)}</b>. Vai sair <b>${brl(v)}</b> desta caixinha.`+
+        (!part||dn?`<br>Ao salvar, ${many?'elas ficam':'ela fica'} como <b>Pago</b>.`:`<br>${esc(listE(no.map(p=>nm(p.src))))} ${no.length>1?'continuam':'continua'} como Caixinha, porque ainda ${no.length>1?'restam':'resta'} ${brl(no.reduce((a,p)=>a+p.rest,0))}.`)+
+        (r.over?`<br>O gasto é ${brl(r.over)} maior que ${many?'a soma delas':'o que falta nela'}.`:'');
+    }
     $('#u-ov').hidden=over<=.005;
     if(over>.005)$('#u-ovt').textContent='Este valor ultrapassa em '+brl(over)+' o que tem nesta caixinha ('+brl(have)+'). Adicione os '+brl(over)+' como uma saída e escolha esta caixinha como destino. Assim ele conta nos gastos do mês.';
   };
-  $('#u-v').addEventListener('input',upd);if($('#u-s'))$('#u-s').addEventListener('change',upd);
+  $('#u-v').addEventListener('input',()=>{typed=!blank($('#u-v').value);upd()});$('#u-dn').addEventListener('change',upd);
+  if($('#pks'))$('#pks').addEventListener('change',ev=>{
+    const x=ev.target;$('#pks').classList.remove('miss');const w=$('#dform .missmsg');if(w)w.remove();
+    if(x.checked)$$('#pks [name=s]').forEach(y=>{if((x.value==='__outro')!==(y.value==='__outro'))y.checked=false});
+    if(!typed){const T=picked().reduce((a,y)=>a+restOf(y),0);$('#u-v').value=T>.004?money(r2(T)):''}
+    upd();
+  });
   $('#dform').addEventListener('input',ev=>ev.target.classList.remove('miss'));
-  $('#u-all').onclick=()=>{$('#u-v').value=money(restOf(src()));$('#u-v').classList.remove('miss');upd()};
+  $('#u-all').onclick=()=>{$('#u-v').value=money(r2(picked().reduce((a,x)=>a+restOf(x),0)));$('#u-v').classList.remove('miss');upd()};
   $('#u-ova').onclick=()=>{
-    const s=src(),o=S.exps[s],b0=base(),v=num($('#u-v').value),over=r2(v-have);
-    if($('#u-s')&&missing([[$('#u-s'),'para qual saída']]))return;
-    if(!s&&missing([[$('#u-d'),'o que foi']]))return;
-    const again={src:s,outro:!s,desc:b0.desc,d:b0.d};
-    expDlg(null,{desc:o?(o.desc+' (extra)'):b0.desc,value:over,cat:(o||e).cat,method:(o||e).method,owner:(o||e).owner,parc:'Única',status:'Caixinha',box:id},(ne,nid)=>{
+    const s=picked(),o=S.exps[s[0]],b0=base(),v=num($('#u-v').value),over=r2(v-have);
+    if(!check(s))return;
+    const again={srcs:s,outro:!s.length,desc:b0.desc,d:b0.d},first=have>.005?build(s,have,false):[];
+    expDlg(null,{desc:o?(s.length>1&&b0.desc?b0.desc:o.desc)+' (extra)':b0.desc,value:over,cat:(o||e).cat,method:(o||e).method,owner:(o||e).owner,parc:'Única',status:'Caixinha',box:id},(ne,nid)=>{
       if(ne.status==='Caixinha'&&ne.box===id){
         if(ne.value+.005<over){setTimeout(()=>useDlg(id,{...again,v}),0);return}
-        const l=[];if(have>.005)l.push({...b0,v:have,src:s});l.push({...b0,v:over,src:nid});addUses(id,l);return;
+        addUses(id,[...first,{...b0,v:over,src:nid}]);return;
       }
       if(have>.005)setTimeout(()=>useDlg(id,{...again,v:have}),0);
     },{onlyBox:id,note:'Esta saída entra nos gastos do mês e o valor vai para a caixinha '+q(e.desc)+'. Depois de salvar, o gasto já fica registrado nela.'});
@@ -1467,15 +1508,30 @@ function useDlg(id,pre={}){
   upd();
 }
 function delUse(id,i){const e=S.exps[id];if(!e)return;const u=[...(e.uses||[])];u.splice(i,1);const was=paidIn(id);put('expenses/'+id,{...e,uses:u});boxTurn(id,was);toast('Gasto removido.',()=>{const w=paidIn(id);put('expenses/'+id,e);boxTurn(id,w)})}
-/* dizer depois de qual saída foi um gasto antigo */
+/* dizer depois de qual saída (ou de quais) foi um gasto já registrado; o gasto é dividido entre elas */
 function useSrcDlg(id,i){
-  const e=S.exps[id],u=e&&(e.uses||[])[i];if(!u)return;const c=boxCalc(id);
-  openDlg('Para qual saída foi este gasto?',`<p class="mute">${esc(u.desc||'Gasto')} · ${brl(u.v)} em ${esc(dShort(u.d))}</p><label>Saída<select id="us-s" name="s">${PH}${c.asg.map(a=>`<option value="${esc(a.id)}">${esc(a.desc)} · ${c.by[a.id].paid?'já paga':'resta '+brl(c.by[a.id].rest)}</option>`).join('')}</select></label>`,fd=>{
-    if(missing([[$('#us-s'),'saída']]))return false;
-    const was=paidIn(id);put('expenses/'+id,{...e,uses:e.uses.map((x,j)=>j===i?{...x,src:fd.get('s')}:x)});
-    addLog('Ligou o gasto '+q(u.desc||'Gasto')+' de '+brl(u.v)+' à saída '+q(S.exps[fd.get('s')].desc)+'.',e.month,'Limites e caixinhas › Caixinhas › '+e.desc);
+  const e=S.exps[id],u=e&&(e.uses||[])[i];if(!u)return;const c=boxCalc(id),v=r2(+u.v||0),rest=s=>c.by[s]?c.by[s].raw:0,nm=s=>q((S.exps[s]||{}).desc);
+  openDlg('Para qual saída foi este gasto?',`<p class="pkt">${esc(u.desc||'Gasto')} de <b>${brl(v)}</b> em ${esc(dShort(u.d))}</p>${pickList(c.asg,c.by,rest,[])}
+    <p class="pkt" id="u-sum" aria-live="polite" hidden></p>
+    <label class="ckl" id="u-dnl" hidden><input type="checkbox" id="u-dn"><span id="u-dnt"></span></label>`,()=>{
+    const s=picked();if(!s.length){$('#pks').classList.add('miss');dlgWarn('Marque pelo menos uma saída.');return false}
+    const done=!$('#u-dnl').hidden&&$('#u-dn').checked,r=splitUse(s,v,rest,done),l=r.parts.filter(p=>p.v>.004).map(p=>({...u,v:p.v,src:p.src,...(done?{done:true}:{})}));
+    if(r.over)l.push({...u,v:r.over});
+    const was=paidIn(id),us=[...e.uses];us.splice(i,1,...l);logMute++;try{put('expenses/'+id,{...e,uses:us})}finally{logMute--}
+    addLog('Ligou o gasto '+q(u.desc||'Gasto')+' de '+brl(v)+' a: '+r.parts.filter(p=>p.v>.004).map(p=>nm(p.src)+' ('+brl(p.v)+')').join(', ')+'.',e.month,'Limites e caixinhas › Caixinhas › '+e.desc);
     toast(boxTurn(id,was)||'Gasto ligado à saída.');
-  });
+  },{save:'É isso mesmo'});
+  $$('#pks [name=s]').forEach(x=>{x.disabled=rest(x.value)<=.005});
+  const upd=()=>{
+    const s=picked(),sm=$('#u-sum');sm.hidden=!s.length;$('#pks').classList.remove('miss');const w=$('#dform .missmsg');if(w)w.remove();
+    if(!s.length){$('#u-dnl').hidden=true;return}
+    const r=splitUse(s,v,rest,false),many=s.length>1,no=r.parts.filter(p=>p.rest>.005),part=no.length>0;
+    $('#u-dnl').hidden=!part;if(part)$('#u-dnt').textContent=(many?'Todas já estão pagas':'Esta saída já está paga')+', mesmo faltando '+brl(r.T-v);
+    sm.innerHTML=`${many?`Estas <b>${s.length} saídas</b> correspondem`:'Esta saída corresponde'} a <b>${brl(r.T)}</b> e o gasto foi de <b>${brl(v)}</b>.`+
+      (!part||$('#u-dn').checked?`<br>Ao confirmar, ${many?'elas ficam':'ela fica'} como <b>Pago</b>.`:`<br>${esc(listE(no.map(p=>nm(p.src))))} ${no.length>1?'continuam':'continua'} como Caixinha, porque ainda ${no.length>1?'restam':'resta'} ${brl(no.reduce((a,p)=>a+p.rest,0))}.`)+
+      (r.over?`<br>Sobram ${brl(r.over)} deste gasto sem saída. Marque mais uma ou escolha depois.`:'');
+  };
+  $('#pks').addEventListener('change',upd);$('#u-dn').addEventListener('change',upd);
 }
 function moveDlg(id){
   const b=S.exps[id];if(!b)return;
@@ -1560,7 +1616,7 @@ function debtDlg(id){
         <label>Já pago antes do app (R$)<input id="d-p" name="paid" inputmode="decimal" value="${d.paidBefore!=null?fmtNum(d.paidBefore):''}" placeholder="R$ 0,00"></label>
       </div>
       <label>Palavra que aparece nos lançamentos<input id="d-k" name="key" value="${esc(d.key||'')}" placeholder="Ex.: Alta Vila"></label>
-      <p class="mute" style="font-size:13px">Todo lançamento pago ou em caixinha que tiver essa palavra na descrição, em qualquer mês, conta como pagamento.</p>
+      <p class="mute" style="font-size:13px">Todo lançamento marcado como Pago que tiver essa palavra na descrição, em qualquer mês, conta como pagamento.</p>
     </div>`,
   fd=>{
     const name=String(fd.get('name')).trim();
@@ -1860,7 +1916,7 @@ function boxView(id){
       ${!f.own&&!asg.length&&!mv.length?'<li><span class="mute">Nada ainda. Marque uma saída como "Caixinha" no menu Saídas e escolha esta caixinha.</span></li>':''}
     </ul>
     <p class="nmsec">Gastos</p>
-    ${(e.uses||[]).length?`<ul class="plain uses">${e.uses.map((u,i)=>`<li><span>${esc(dShort(u.d))} ${esc(u.desc||(S.exps[u.src]||{}).desc||'Gasto')}${u.src&&S.exps[u.src]?(!u.desc?'':`<small class="ust">para ${esc(S.exps[u.src].desc)}</small>`):asg.length>1?`<button type="button" class="sm ghost" data-act="usesrc" data-id="${esc(id)}" data-i="${i}">Para qual saída?</button>`:''}</span><span><b>${brl(u.v)}</b> <button type="button" data-act="deluse" data-id="${esc(id)}" data-i="${i}" aria-label="Remover gasto">✕</button></span></li>`).join('')}</ul>`:'<p class="mute">Nenhum gasto registrado ainda.</p>'}
+    ${(e.uses||[]).length?`<ul class="plain uses">${e.uses.map((u,i)=>`<li><span>${esc(dShort(u.d))} ${esc(u.desc||(S.exps[u.src]||{}).desc||'Gasto')}${u.src&&S.exps[u.src]?(!u.desc?'':`<small class="ust">para ${esc(S.exps[u.src].desc)}</small>`):asg.length>1?`<button type="button" class="sm pri usb" data-act="usesrc" data-id="${esc(id)}" data-i="${i}">Escolher saída ›</button>`:''}</span><span><b>${brl(u.v)}</b> <button type="button" data-act="deluse" data-id="${esc(id)}" data-i="${i}" aria-label="Remover gasto">✕</button></span></li>`).join('')}</ul>`:'<p class="mute">Nenhum gasto registrado ainda.</p>'}
     <div class="acts2"><button type="button" class="pri" data-act="use" data-id="${esc(id)}">+ Registrar gasto</button><button type="button" data-act="move" data-id="${esc(id)}">Transferir</button><button type="button" data-act="box" data-id="${esc(id)}">Editar caixinha</button></div>`,
   ()=>{},{save:'Fechar',noCancel:true});
 }
