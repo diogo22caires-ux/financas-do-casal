@@ -269,6 +269,7 @@ td.neg{color:var(--neg)}
 .trend b{text-align:right;font-weight:600}
 
 .chips{display:flex;flex-wrap:wrap;gap:8px}
+.rt tr.rbxa td{border-bottom:0;padding-bottom:.3mm}.rt tr.rbx td{border-top:0;padding-top:0;font-size:7.6pt;color:var(--mu);white-space:normal}.rt tr.rbx b{color:var(--ink);font-weight:600}
 .erow .bxh{color:var(--hl);margin-top:3px}.erow .bxh b{font-weight:700}
 .lsim{font-size:13px;color:var(--hl);margin:-6px 0 0}.lsim:empty{display:none}
 .ust{display:block;color:var(--mute);font-size:13px}.ust.ok{color:var(--grow)}
@@ -2252,10 +2253,19 @@ function reportBlocks(k){
   B.push({html:`<div class="rdiv"><span>Detalhamento das saídas por categoria</span></div>`,keepNext:true});
   for(const p of parts){
     const list=st.ex.filter(e=>e.cat===p.c&&amt(e)>0).sort(sortExp);
-    B.push({rows:list.map(e=>`<tr><td>${esc(e.desc)}</td><td>${esc(ownerOf(e))}</td><td>${esc(e.method||'—')}</td><td>${esc(parcTxt(e.parc))}</td><td><span class="rpl ${pillOf(stOf(e))}">${esc(stOf(e))}</span></td><td class="n">${brl(amt(e))}</td></tr>`),
+    B.push({rows:list.map(e=>{const bx=boxRep(e);return`<tr${bx?' class="rbxa"':''}><td>${esc(e.desc)}</td><td>${esc(ownerOf(e))}</td><td>${esc(e.method||'—')}</td><td>${esc(parcTxt(e.parc))}</td><td><span class="rpl ${pillOf(stOf(e))}">${esc(stOf(e))}</span></td><td class="n">${brl(amt(e))}</td></tr>${bx?`<tr class="rbx"><td colspan="6">${bx}</td></tr>`:''}`}),
       wrap:(r,cont)=>`<section class="rs rcat" style="--cc:${p.col}"><h3><span><i style="background:${p.col}"></i>${esc(p.c)}${cont?' <small>(continuação)</small>':''}</span><b>${brl(p.v)}</b></h3><table class="rt"><colgroup><col style="width:25%"><col style="width:14%"><col style="width:23%"><col style="width:11%"><col style="width:12%"><col style="width:15%"></colgroup><thead><tr><th>Descrição</th><th>Responsável</th><th>Forma de pagamento</th><th>Repetição</th><th>Situação</th><th class="n">Valor</th></tr></thead><tbody>${r}</tbody></table></section>`});
   }
   return B;
+}
+/* no relatório: quanto da saída já foi consumido da caixinha e quanto resta (mesma conta do menu Saídas) */
+function boxRep(e){
+  const r=boxRow(e);if(!r)return'';const n=`caixinha <b>${esc(boxName(e.box))}</b>`;
+  if(r.paid)return`Pago pela ${n}`;
+  const c=boxCalc(e.box);
+  if(c.free>.004&&c.asg.length>1)return`Usado <b>${brl(c.f.used)}</b> de ${brl(c.f.total)} na ${n}, somando todas as saídas dela · ainda resta <b>${brl(Math.max(0,c.left))}</b>`;
+  const v=Math.min(r.rest,Math.max(0,r.left));
+  return`Usado <b>${brl(r2(r.v-v))}</b> de ${brl(r.v)} · ${v>.004?`ainda resta <b>${brl(v)}</b>`:'não resta mais saldo'} na ${n}`;
 }
 /* mede cada bloco e monta as páginas A4 */
 async function reportPages(k){
